@@ -1,15 +1,25 @@
 import type { NextConfig } from 'next';
 
+const frameAncestors = process.env.ALLOWED_FRAME_ANCESTORS || '*';
+
 const nextConfig: NextConfig = {
-  serverExternalPackages: ['mjml', 'sanitize-html'],
+  serverExternalPackages: ['mjml', 'sanitize-html', '@aws-sdk/client-s3'],
   async headers() {
     return [
+      {
+        source: '/(.*)',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+        ],
+      },
       {
         source: '/embed',
         headers: [
           {
             key: 'Content-Security-Policy',
-            value: 'frame-ancestors *;',
+            value: `frame-ancestors ${frameAncestors};`,
           },
         ],
       },

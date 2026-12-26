@@ -1,20 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import crypto from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
+import {
+  assertSafePublicUrl,
+  checkRateLimit,
+  getClientIp,
+  MAX_IMAGE_BYTES,
+  validateImageBuffer,
+} from '@/lib/security';
+import { storeImageAsset } from '@/lib/storage';
 import type { UnlayerDesign } from '@/lib/unlayer-types';
-
-const ASSETS_DIR = path.join(process.cwd(), 'public', 'assets');
-
-function extFromContentType(ct: string | null, url: string): string {
-  if (ct?.includes('png')) return '.png';
-  if (ct?.includes('jpeg') || ct?.includes('jpg')) return '.jpg';
-  if (ct?.includes('webp')) return '.webp';
-  if (ct?.includes('gif')) return '.gif';
-  if (ct?.includes('svg')) return '.svg';
-  const m = url.split('?')[0].match(/\.(png|jpe?g|webp|gif|svg)$/i);
-  return m ? `.${m[1].toLowerCase()}` : '.png';
-}
 
 async function mirrorUrl(
   url: string,
@@ -22,21 +15,27 @@ async function mirrorUrl(
   cache: Map<string, string>
 ): Promise<string> {
   if (!url || !/^https?:\/\//i.test(url)) return url;
-  if (url.startsWith(`${origin}/assets/`)) return url;
+  if (url.startsWith(`${origin}/assets/`) || url.startsWith('https://cdn.aeoral.com/')) {
+    return url;
+  }
   if (cache.has(url)) return cache.get(url)!;
 
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    const safeUrl = await assertSafePublicUrl(url);
+    const res = await fetch(safeUrl.toString(), {
+      signal: AbortSignal.timeout(8000),
+      redirect: 'manual',
+    });
     if (!res.ok) return url;
+
+    const lenHeader = Number(res.headers.get('content-length') || 0);
+    if (lenHeader > MAX_IMAGE_BYTES) return url;
+
     const buf = Buffer.from(await res.arrayBuffer());
-    const hash = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16);
-    const ext = extFromContentType(res.headers.get('content-type'), url);
-    const filename = `${hash}${ext}`;
-    await fs.mkdir(ASSETS_DIR, { recursive: true });
-    await fs.writeFile(path.join(ASSETS_DIR, filename), buf);
-    const localUrl = `${origin}/assets/${filename}`;
-    cache.set(url, localUrl);
-    return localUrl;
+    const validated = validateImageBuffer(buf, res.headers.get('content-type'));
+    const stored = await storeImageAsset(buf, validated, origin);
+    cache.set(url, stored.url);
+    return stored.url;
   } catch {
     return url;
   }
@@ -47,6 +46,11 @@ export async function OPTIONS() {
 }
 
 export async function POST(req: NextRequest) {
+  const ip = getClientIp(req.headers);
+  if (!checkRateLimit(`mirror:${ip}`, 20, 60_000)) {
+    return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
+  }
+
   try {
     const { design } = (await req.json()) as { design: UnlayerDesign };
     if (!design?.body?.rows) {

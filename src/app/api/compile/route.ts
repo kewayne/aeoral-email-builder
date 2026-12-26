@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { compileDesignToHtml } from '@/lib/compiler';
+import { checkRateLimit, getClientIp } from '@/lib/security';
 import type { UnlayerDesign } from '@/lib/unlayer-types';
 
 export async function OPTIONS() {
@@ -7,8 +8,17 @@ export async function OPTIONS() {
 }
 
 export async function POST(req: NextRequest) {
+  const ip = getClientIp(req.headers);
+  if (!checkRateLimit(`compile:${ip}`, 120, 60_000)) {
+    return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
+  }
+
   try {
-    const body = await req.json();
+    const rawText = await req.text();
+    if (rawText.length > 1_048_576) {
+      return NextResponse.json({ error: 'Payload exceeds 1 MB limit' }, { status: 413 });
+    }
+    const body = JSON.parse(rawText);
     const design = (body?.design || body) as UnlayerDesign;
     if (!design || !design.body || !Array.isArray(design.body.rows)) {
       return NextResponse.json(
