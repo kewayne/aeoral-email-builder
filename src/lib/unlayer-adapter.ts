@@ -226,6 +226,10 @@ export function unlayerToEasyEmail(design: UnlayerDesign): EasyEmailTemplate {
     subject: bv.preheaderText || 'Email Template',
     content: {
       type: 'page',
+      attributes: {
+        width: bv.contentWidth || '600px',
+        'background-color': bv.backgroundColor || '#f3f4f6',
+      },
       data: {
         breakpoint: '480px',
         globalAttributes: {
