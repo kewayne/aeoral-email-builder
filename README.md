@@ -5,7 +5,7 @@ Self-hosted, Unlayer-compatible visual email builder with MJML compiler, drop-in
 ## Architecture
 
 - **Editor & Embed Host:** `https://editor.aeoral.com` (Next.js 15 + React 19 + `@dnd-kit/core`)
-- **Asset CDN Bucket:** Cloudflare R2 bucket `aeoral-email-cdn` served via `https://cdn.aeoral.com` (with local `/public/assets/` fallback when R2 S3 keys are not configured)
+- **Asset CDN Bucket:** Cloudflare R2 bucket `aeoral-email-cdn` served via `https://cdn.editor.aeoral.com` (with local `/public/assets/` fallback when R2 S3 keys are not configured)
 - **Email Compiler:** `POST /api/compile` (Unlayer JSON → MJML → email-safe HTML)
 
 ## Quick Embed (Just Like Unlayer)
@@ -32,12 +32,12 @@ Self-hosted, Unlayer-compatible visual email builder with MJML compiler, drop-in
 </script>
 ```
 
-## CDN Bucket Setup (`aeoral-email-cdn` / `cdn.aeoral.com`)
+## CDN Bucket Setup (`aeoral-email-cdn` / `cdn.editor.aeoral.com`)
 
 1. Cloudflare R2 bucket: `aeoral-email-cdn` (location: `WNAM`, standard storage).
-2. Custom domain: `https://cdn.aeoral.com` bound directly to `aeoral-email-cdn` in Cloudflare R2.
+2. Custom domain: `https://cdn.editor.aeoral.com` bound directly to `aeoral-email-cdn` in Cloudflare R2.
 3. Configure `.env` (never commit `.env` to Git):
-   - `R2_ACCOUNT_ID`, `R2_BUCKET=aeoral-email-cdn`, `R2_PUBLIC_URL=https://cdn.aeoral.com`
+   - `R2_ACCOUNT_ID`, `R2_BUCKET=aeoral-email-cdn`, `R2_PUBLIC_URL=https://cdn.editor.aeoral.com`
    - Create a scoped R2 API Token (Object Read & Write on `aeoral-email-cdn` only) and set `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`.
 
 ## Security Controls

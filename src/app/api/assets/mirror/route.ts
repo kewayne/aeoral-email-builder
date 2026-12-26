@@ -15,7 +15,7 @@ async function mirrorUrl(
   cache: Map<string, string>
 ): Promise<string> {
   if (!url || !/^https?:\/\//i.test(url)) return url;
-  if (url.startsWith(`${origin}/assets/`) || url.startsWith('https://cdn.aeoral.com/')) {
+  if (url.startsWith(`${origin}/assets/`) || url.startsWith('https://cdn.editor.aeoral.com/')) {
     return url;
   }
   if (cache.has(url)) return cache.get(url)!;

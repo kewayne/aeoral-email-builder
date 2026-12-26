@@ -34,7 +34,10 @@ export async function storeImageAsset(
 
   const client = getR2Client();
   const bucket = process.env.R2_BUCKET || 'aeoral-email-cdn';
-  const publicUrl = (process.env.R2_PUBLIC_URL || 'https://cdn.aeoral.com').replace(/\/$/, '');
+  const publicUrl = (process.env.R2_PUBLIC_URL || 'https://cdn.editor.aeoral.com').replace(
+    /\/$/,
+    ''
+  );
 
   if (client) {
     await client.send(

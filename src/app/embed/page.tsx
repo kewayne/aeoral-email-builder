@@ -1,5 +1,16 @@
-import EmailBuilder from '@/components/editor/EmailBuilder';
+'use client';
+
+import dynamic from 'next/dynamic';
+
+const EasyEmailStudio = dynamic(() => import('@/components/editor/EasyEmailStudio'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-screen items-center justify-center bg-slate-100 text-sm text-slate-600">
+      Loading Email Editor...
+    </div>
+  ),
+});
 
 export default function EmbedPage() {
-  return <EmailBuilder embedMode={true} />;
+  return <EasyEmailStudio embedMode={true} />;
 }
