@@ -15,12 +15,19 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        source: '/',
+        headers: [
+          { key: 'Cache-Control', value: 'private, no-cache, no-store, must-revalidate' },
+        ],
+      },
+      {
         source: '/embed',
         headers: [
           {
             key: 'Content-Security-Policy',
             value: `frame-ancestors ${frameAncestors};`,
           },
+          { key: 'Cache-Control', value: 'private, no-cache, no-store, must-revalidate' },
         ],
       },
       {
