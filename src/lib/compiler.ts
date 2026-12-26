@@ -28,6 +28,14 @@ function escapeAttr(val: unknown): string {
     .replace(/>/g, '&gt;');
 }
 
+function escapeHtml(val: unknown): string {
+  if (val === null || val === undefined) return '';
+  return String(val)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 function sanitizeEmailHtml(dirty: string): string {
   return sanitizeHtml(dirty, {
     allowedTags: sanitizeHtml.defaults.allowedTags.concat([
@@ -79,7 +87,7 @@ function interpolateTemplate(
       if (cur && typeof cur === 'object' && p in (cur as Record<string, unknown>)) {
         cur = (cur as Record<string, unknown>)[p];
       } else {
-        return match; // Keep unresolved merge tags like {{customer_name}} intact
+        return match;
       }
     }
     return cur === undefined || cur === null ? match : String(cur);
@@ -92,38 +100,39 @@ function compileContentToMjml(
 ): string {
   const v = content.values || {};
   const padding = v.containerPadding || '10px';
-  const fontFamily = v.fontFamily?.value || 'Arial, Helvetica, sans-serif';
+  const fontFamily = v.fontFamily?.value || 'Inter, Arial, Helvetica, sans-serif';
   let blockMjml = '';
 
   switch (content.type) {
     case 'heading': {
       const sizeMap: Record<string, string> = {
-        h1: '28px',
-        h2: '22px',
+        h1: '32px',
+        h2: '24px',
         h3: '18px',
         h4: '16px',
       };
-      const fontSize = v.fontSize || sizeMap[v.headingType || 'h2'] || '22px';
-      const color = v.color || '#111827';
+      const fontSize = v.fontSize || sizeMap[v.headingType || 'h2'] || '24px';
+      const color = v.color || '#0F172A';
       const align = v.textAlign || 'left';
-      const lineHeight = v.lineHeight || '130%';
+      const lineHeight = v.lineHeight || '125%';
       const text = v.text || '';
       blockMjml = `<mj-text padding="${escapeAttr(padding)}" font-family="${escapeAttr(fontFamily)}" font-size="${escapeAttr(fontSize)}" font-weight="${escapeAttr(v.fontWeight || 700)}" color="${escapeAttr(color)}" align="${escapeAttr(align)}" line-height="${escapeAttr(lineHeight)}">${text}</mj-text>`;
       break;
     }
 
     case 'text': {
-      const fontSize = v.fontSize || '14px';
-      const color = v.color || '#374151';
+      const fontSize = v.fontSize || '15px';
+      const color = v.color || '#475569';
       const align = v.textAlign || 'left';
-      const lineHeight = v.lineHeight || '150%';
+      const lineHeight = v.lineHeight || '160%';
       const text = v.text || '';
       blockMjml = `<mj-text padding="${escapeAttr(padding)}" font-family="${escapeAttr(fontFamily)}" font-size="${escapeAttr(fontSize)}" color="${escapeAttr(color)}" align="${escapeAttr(align)}" line-height="${escapeAttr(lineHeight)}">${text}</mj-text>`;
       break;
     }
 
-    case 'image': {
-      const src = v.src?.url || 'https://placehold.co/600x200/png';
+    case 'image':
+    case 'gif': {
+      const src = v.src?.url || 'https://placehold.co/600x240/png';
       const alt = v.altText || '';
       const align = v.textAlign || 'center';
       const href = v.action?.values?.href;
@@ -133,27 +142,27 @@ function compileContentToMjml(
           ? `width="${escapeAttr(v.src.width)}px"`
           : '';
       const hrefAttr = href ? `href="${escapeAttr(href)}"` : '';
-      blockMjml = `<mj-image padding="${escapeAttr(padding)}" src="${escapeAttr(src)}" alt="${escapeAttr(alt)}" align="${escapeAttr(align)}" ${widthAttr} ${hrefAttr} />`;
+      blockMjml = `<mj-image padding="${escapeAttr(padding)}" src="${escapeAttr(src)}" alt="${escapeAttr(alt)}" align="${escapeAttr(align)}" border-radius="${escapeAttr(v.borderRadius || '0px')}" ${widthAttr} ${hrefAttr} />`;
       break;
     }
 
     case 'button': {
       const href = v.href?.values?.href || '#';
-      const bg = v.buttonColors?.backgroundColor || '#2563eb';
+      const bg = v.buttonColors?.backgroundColor || '#0D9488';
       const color = v.buttonColors?.color || '#ffffff';
       const align = v.textAlign || 'center';
-      const borderRadius = v.borderRadius || '6px';
+      const borderRadius = v.borderRadius || '8px';
       const innerPadding = v.padding || '12px 24px';
       const fontSize = v.fontSize || '14px';
       const text = v.text || 'Click Here';
-      blockMjml = `<mj-button padding="${escapeAttr(padding)}" inner-padding="${escapeAttr(innerPadding)}" href="${escapeAttr(href)}" background-color="${escapeAttr(bg)}" color="${escapeAttr(color)}" align="${escapeAttr(align)}" border-radius="${escapeAttr(borderRadius)}" font-family="${escapeAttr(fontFamily)}" font-size="${escapeAttr(fontSize)}">${text}</mj-button>`;
+      blockMjml = `<mj-button padding="${escapeAttr(padding)}" inner-padding="${escapeAttr(innerPadding)}" href="${escapeAttr(href)}" background-color="${escapeAttr(bg)}" color="${escapeAttr(color)}" align="${escapeAttr(align)}" border-radius="${escapeAttr(borderRadius)}" font-family="${escapeAttr(fontFamily)}" font-size="${escapeAttr(fontSize)}" font-weight="600">${text}</mj-button>`;
       break;
     }
 
     case 'divider': {
       const borderWidth = v.borderTopWidth || '1px';
       const borderStyle = v.borderTopStyle || 'solid';
-      const borderColor = v.borderTopColor || '#e5e7eb';
+      const borderColor = v.borderTopColor || '#e2e8f0';
       const width = v.width || '100%';
       blockMjml = `<mj-divider padding="${escapeAttr(padding)}" border-width="${escapeAttr(borderWidth)}" border-style="${escapeAttr(borderStyle)}" border-color="${escapeAttr(borderColor)}" width="${escapeAttr(width)}" />`;
       break;
@@ -162,6 +171,67 @@ function compileContentToMjml(
     case 'spacer': {
       const height = v.height || '24px';
       blockMjml = `<mj-spacer height="${escapeAttr(height)}" padding="0px" />`;
+      break;
+    }
+
+    case 'table': {
+      const rows = (v.tableRows as string[][]) || [
+        ['Item', 'Qty', 'Price'],
+        ['Standard Plan', '1', '$29.00'],
+      ];
+      const headerBg = String(v.headerBg || '#f1f5f9');
+      const borderColor = String(v.borderColor || '#e2e8f0');
+      const trs = rows
+        .map((r, rIdx) => {
+          const tag = rIdx === 0 ? 'th' : 'td';
+          const bg = rIdx === 0 ? `background-color:${escapeAttr(headerBg)};font-weight:600;` : '';
+          const tds = r
+            .map(
+              (cell) =>
+                `<${tag} style="padding:10px 12px;border:1px solid ${escapeAttr(borderColor)};text-align:left;font-size:13px;color:#0f172a;${bg}">${escapeHtml(cell)}</${tag}>`
+            )
+            .join('');
+          return `<tr>${tds}</tr>`;
+        })
+        .join('');
+      blockMjml = `<mj-table padding="${escapeAttr(padding)}">${trs}</mj-table>`;
+      break;
+    }
+
+    case 'card': {
+      const title = escapeHtml(v.cardTitle || 'Featured Card');
+      const body = sanitizeEmailHtml(String(v.cardBody || 'Card description goes here.'));
+      const price = v.cardPrice ? `<div style="font-size:16px;font-weight:700;color:#0D9488;margin:6px 0;">${escapeHtml(v.cardPrice)}</div>` : '';
+      const img = v.src?.url
+        ? `<img src="${escapeAttr(v.src.url)}" alt="${title}" style="width:100%;max-width:100%;border-radius:8px 8px 0 0;display:block;" />`
+        : '';
+      const btnText = escapeHtml(v.buttonText || 'Learn more');
+      const btnHref = escapeAttr(v.href?.values?.href || '#');
+      blockMjml = `<mj-text padding="${escapeAttr(padding)}"><div style="border:1px solid #e2e8f0;border-radius:10px;background:#ffffff;overflow:hidden;">${img}<div style="padding:16px;"><div style="font-size:16px;font-weight:700;color:#0f172a;">${title}</div>${price}<div style="font-size:13px;color:#475569;margin-top:6px;">${body}</div><a href="${btnHref}" style="display:inline-block;margin-top:12px;padding:8px 16px;border:1px solid #0D9488;border-radius:6px;color:#0D9488;text-decoration:none;font-size:13px;font-weight:600;">${btnText}</a></div></div></mj-text>`;
+      break;
+    }
+
+    case 'list': {
+      const items = (v.listItems as string[]) || ['First item', 'Second item'];
+      const lis = items
+        .map((item) => `<li style="margin-bottom:6px;">${sanitizeEmailHtml(item)}</li>`)
+        .join('');
+      blockMjml = `<mj-text padding="${escapeAttr(padding)}" font-size="${escapeAttr(v.fontSize || '14px')}" color="${escapeAttr(v.color || '#334155')}"><ul style="margin:0;padding-left:20px;">${lis}</ul></mj-text>`;
+      break;
+    }
+
+    case 'header': {
+      const brand = escapeHtml(v.brandName || 'YOUR BRAND');
+      const color = escapeAttr(v.color || '#0F766E');
+      blockMjml = `<mj-text padding="${escapeAttr(padding)}" align="${escapeAttr(v.textAlign || 'center')}" font-size="14px" font-weight="700" color="${color}" letter-spacing="1px">${brand}</mj-text>`;
+      break;
+    }
+
+    case 'footer': {
+      const text = sanitizeEmailHtml(
+        String(v.text || 'Need help? Visit our Help Center or reply to this email.')
+      );
+      blockMjml = `<mj-text padding="${escapeAttr(padding)}" align="${escapeAttr(v.textAlign || 'center')}" font-size="12px" color="${escapeAttr(v.color || '#64748b')}">${text}</mj-text>`;
       break;
     }
 
@@ -188,7 +258,7 @@ function compileContentToMjml(
     case 'menu': {
       const items = v.menu?.items || [];
       const align = v.textAlign || 'center';
-      const color = v.color || '#374151';
+      const color = v.color || '#334155';
       const links = items
         .map((item) => {
           const href = item.link?.values?.href || '#';
@@ -200,7 +270,7 @@ function compileContentToMjml(
     }
 
     case 'video': {
-      const thumb = v.video?.thumbnailUrl || 'https://placehold.co/600x340/111827/ffffff?text=Play+Video';
+      const thumb = v.video?.thumbnailUrl || 'https://placehold.co/600x340/0f172a/ffffff?text=Play+Video';
       const href = v.video?.url || '#';
       blockMjml = `<mj-image padding="${escapeAttr(padding)}" src="${escapeAttr(thumb)}" href="${escapeAttr(href)}" alt="Watch video" />`;
       break;
@@ -208,12 +278,11 @@ function compileContentToMjml(
 
     case 'timer': {
       const endTime = v.endTime || '';
-      blockMjml = `<mj-text padding="${escapeAttr(padding)}" align="${escapeAttr(v.textAlign || 'center')}" font-size="16px" font-weight="700" color="${escapeAttr(v.color || '#111827')}">Countdown ends: ${escapeAttr(endTime || 'Soon')}</mj-text>`;
+      blockMjml = `<mj-text padding="${escapeAttr(padding)}" align="${escapeAttr(v.textAlign || 'center')}" font-size="16px" font-weight="700" color="${escapeAttr(v.color || '#0F172A')}">Countdown ends: ${escapeAttr(endTime || 'Soon')}</mj-text>`;
       break;
     }
 
     default: {
-      // Custom blocks (e.g., custom#package_summary)
       if (content.type.startsWith('custom#')) {
         const tpl = customTemplates?.[content.type];
         if (tpl) {
@@ -222,7 +291,7 @@ function compileContentToMjml(
         } else if (typeof v.html === 'string' && v.html.trim()) {
           blockMjml = `<mj-raw>${sanitizeEmailHtml(v.html)}</mj-raw>`;
         } else {
-          blockMjml = `<mj-text padding="${escapeAttr(padding)}" color="#6b7280">[Custom block: ${escapeAttr(content.type)}]</mj-text>`;
+          blockMjml = `<mj-text padding="${escapeAttr(padding)}" color="#64748b">[Custom block: ${escapeAttr(content.type)}]</mj-text>`;
         }
       } else if (typeof v.html === 'string') {
         blockMjml = `<mj-raw>${sanitizeEmailHtml(v.html)}</mj-raw>`;
@@ -286,9 +355,9 @@ export function compileDesignToMjml(
   const body = design.body || { rows: [], values: {} };
   const bv = body.values || {};
   const contentWidth = bv.contentWidth || '600px';
-  const bg = bv.backgroundColor || '#f3f4f6';
-  const textColor = bv.textColor || '#111827';
-  const fontFamily = bv.fontFamily?.value || 'Arial, Helvetica, sans-serif';
+  const bg = bv.backgroundColor || '#f8fafc';
+  const textColor = bv.textColor || '#0f172a';
+  const fontFamily = bv.fontFamily?.value || 'Inter, Arial, Helvetica, sans-serif';
   const preheader = bv.preheaderText
     ? `<mj-preview>${escapeAttr(bv.preheaderText)}</mj-preview>`
     : '';

@@ -15,42 +15,50 @@ import {
 } from '@dnd-kit/core';
 import {
   AlignCenter,
+  AlignJustify,
   AlignLeft,
   AlignRight,
   ArrowDown,
   ArrowUp,
-  ChevronDown,
-  ChevronRight,
+  Bold,
   Code2,
   Columns,
   Copy,
+  CreditCard,
   Download,
   Eye,
+  Film,
   Heading,
   Image as ImageIcon,
-  Layers,
-  LayoutGrid,
+  Italic,
+  LayoutTemplate,
   Link2,
+  List,
+  ListOrdered,
   Menu as MenuIcon,
   Minus,
   Monitor,
   MousePointerClick,
-  Palette,
+  PanelBottom,
+  PanelTop,
   Plus,
   Redo2,
   Share2,
   Smartphone,
-  Space,
   Sparkles,
+  Square,
+  Table as TableIcon,
+  Tablet,
   Timer,
   Trash2,
   Type,
+  Underline,
   Undo2,
   Upload,
   Video,
-  X,
 } from 'lucide-react';
 import { createBlock, createDefaultDesign, createRow } from '@/lib/default-design';
+import { EMAIL_TEMPLATES } from '@/lib/templates';
 import type {
   CustomToolDefinition,
   MergeTagDefinition,
@@ -70,27 +78,38 @@ interface EmailBuilderProps {
   initialDesign?: UnlayerDesign;
 }
 
-const CONTENT_TILES = [
-  { type: 'heading', label: 'Heading', icon: Heading },
+const BLOCK_TILES = [
   { type: 'text', label: 'Text', icon: Type },
   { type: 'image', label: 'Image', icon: ImageIcon },
   { type: 'button', label: 'Button', icon: MousePointerClick },
   { type: 'divider', label: 'Divider', icon: Minus },
-  { type: 'html', label: 'HTML', icon: Code2 },
-  { type: 'menu', label: 'Menu', icon: MenuIcon },
+  { type: 'spacer', label: 'Spacer', icon: Square },
   { type: 'social', label: 'Social', icon: Share2 },
+  { type: 'heading', label: 'Heading', icon: Heading },
+  { type: 'card', label: 'Card', icon: CreditCard },
+  { type: 'list', label: 'List', icon: List },
+  { type: 'table', label: 'Table', icon: TableIcon },
+  { type: 'header', label: 'Header', icon: PanelTop },
+  { type: 'footer', label: 'Footer', icon: PanelBottom },
+  { type: 'menu', label: 'Menu', icon: MenuIcon },
+  { type: 'html', label: 'HTML', icon: Code2 },
   { type: 'video', label: 'Video', icon: Video },
+  { type: 'gif', label: 'GIF', icon: Film },
   { type: 'timer', label: 'Timer', icon: Timer },
-  { type: 'spacer', label: 'Spacer', icon: Space },
 ];
 
 const ROW_LAYOUTS = [
   { label: '1 Column', cells: [1] },
   { label: '2 Columns (50/50)', cells: [1, 1] },
-  { label: '2 Columns (33/67)', cells: [1, 2] },
-  { label: '2 Columns (67/33)', cells: [2, 1] },
   { label: '3 Columns', cells: [1, 1, 1] },
-  { label: '4 Columns', cells: [1, 1, 1, 1] },
+  { label: '2 Columns (33/67)', cells: [1, 2] },
+];
+
+const FONT_OPTIONS = [
+  { label: 'Inter', value: 'Inter, Arial, Helvetica, sans-serif' },
+  { label: 'Arial', value: 'Arial, Helvetica, sans-serif' },
+  { label: 'Georgia', value: 'Georgia, serif' },
+  { label: 'Courier New', value: '"Courier New", monospace' },
 ];
 
 const DEFAULT_MERGE_TAGS: Record<string, MergeTagDefinition> = {
@@ -109,7 +128,7 @@ function sanitizePreviewHtml(dirty: string): string {
   });
 }
 
-function DraggableContentTile({
+function DraggableBlockTile({
   type,
   label,
   Icon,
@@ -134,13 +153,13 @@ function DraggableContentTile({
       onClick={onClick}
       {...listeners}
       {...attributes}
-      className={`group flex h-[86px] cursor-grab flex-col items-center justify-center gap-2 rounded border bg-white p-2 text-[12px] font-medium text-slate-700 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition active:cursor-grabbing ${
+      className={`group flex h-[76px] cursor-grab flex-col items-center justify-center gap-1.5 rounded-[10px] border bg-white p-2 text-[11px] font-medium text-slate-700 transition active:cursor-grabbing ${
         isCustom
-          ? 'border-purple-200 hover:border-purple-400 hover:shadow-sm'
-          : 'border-slate-200/90 hover:border-[#0088ff] hover:shadow-sm'
+          ? 'border-purple-200 hover:border-purple-500'
+          : 'border-slate-200 hover:border-[#0D9488] hover:shadow-sm'
       } ${isDragging ? 'opacity-40' : ''}`}
     >
-      <Icon className="h-5 w-5 text-slate-600 transition group-hover:text-[#0088ff]" />
+      <Icon className="h-[18px] w-[18px] text-slate-700 transition group-hover:text-[#0D9488]" />
       <span className="truncate">{label}</span>
     </button>
   );
@@ -163,8 +182,8 @@ function DroppableColumn({
       ref={setNodeRef}
       onClick={onClick}
       style={{ width: widthPct }}
-      className={`min-h-[54px] transition ${
-        isOver ? 'bg-blue-50/70 outline-2 outline-dashed outline-[#0088ff]' : ''
+      className={`min-h-[48px] transition ${
+        isOver ? 'bg-teal-50/70 outline-2 outline-dashed outline-[#0D9488]' : ''
       }`}
     >
       {children}
@@ -178,9 +197,14 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
   );
   const [history, setHistory] = useState<UnlayerDesign[]>([]);
   const [redoStack, setRedoStack] = useState<UnlayerDesign[]>([]);
-  const [selected, setSelected] = useState<SelectedRef | null>(null);
-  const [viewport, setViewport] = useState<'desktop' | 'mobile'>('desktop');
-  const [railTab, setRailTab] = useState<'content' | 'blocks' | 'body' | 'images'>('content');
+  const [selected, setSelected] = useState<SelectedRef | null>({
+    rowIdx: 0,
+    colIdx: 0,
+    contentIdx: 1,
+  });
+  const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
+  const [leftTab, setLeftTab] = useState<'blocks' | 'templates' | 'style' | 'settings'>('blocks');
+  const [rightTab, setRightTab] = useState<'content' | 'style' | 'settings'>('content');
   const [mergeTags, setMergeTags] = useState<Record<string, MergeTagDefinition>>(
     DEFAULT_MERGE_TAGS
   );
@@ -200,14 +224,12 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
   customToolsRef.current = customTools;
 
   const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: { distance: 6 },
-    })
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } })
   );
 
   const flash = useCallback((msg: string) => {
     setStatusMsg(msg);
-    setTimeout(() => setStatusMsg(null), 2800);
+    setTimeout(() => setStatusMsg(null), 2600);
   }, []);
 
   const commitDesign = useCallback(
@@ -375,8 +397,7 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
   };
 
   const handleDragStart = (event: DragStartEvent) => {
-    const blockType = event.active.data.current?.blockType as string | undefined;
-    setActiveDragType(blockType || null);
+    setActiveDragType((event.active.data.current?.blockType as string) || null);
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -384,7 +405,6 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
     const blockType = event.active.data.current?.blockType as string | undefined;
     const overId = event.over?.id ? String(event.over.id) : null;
     if (!blockType || !overId) return;
-
     if (overId.startsWith('col:')) {
       const [, rStr, cStr] = overId.split(':');
       insertBlockAt(blockType, Number(rStr), Number(cStr));
@@ -459,7 +479,7 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
     });
   };
 
-  const handleUploadImage = async (file: File, applyToSelected = false) => {
+  const handleUploadImage = async (file: File) => {
     setUploading(true);
     try {
       const fd = new FormData();
@@ -467,11 +487,10 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
       const res = await fetch('/api/assets/upload', { method: 'POST', body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Upload failed');
-      if (applyToSelected && selectedBlock?.type === 'image') {
+      if (selectedBlock && (selectedBlock.type === 'image' || selectedBlock.type === 'gif' || selectedBlock.type === 'card')) {
         updateSelectedBlock({ src: { ...selectedBlock.values.src, url: data.url } });
       }
-      await navigator.clipboard?.writeText(data.url).catch(() => {});
-      flash(`Uploaded to ${data.storage.toUpperCase()} CDN (URL copied)`);
+      flash(`Uploaded to ${data.storage.toUpperCase()} CDN`);
     } catch (e) {
       flash(e instanceof Error ? e.message : 'Upload failed');
     } finally {
@@ -503,7 +522,17 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
       setPreviewHtml(res.html);
       setPreviewOpen(true);
     } catch {
-      flash('Failed to compile MJML');
+      flash('Failed to compile HTML');
+    }
+  };
+
+  const handleSaveExport = async () => {
+    try {
+      const res = await compileCurrentDesign();
+      await navigator.clipboard?.writeText(res.html).catch(() => {});
+      flash('Compiled HTML copied & design saved');
+    } catch {
+      flash('Save failed');
     }
   };
 
@@ -529,89 +558,342 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
     }
   };
 
+  const canvasWidth =
+    viewport === 'mobile'
+      ? '375px'
+      : viewport === 'tablet'
+        ? '480px'
+        : design.body.values.contentWidth || '600px';
+
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
-      <div className="flex h-screen flex-col bg-[#f0f1f3] text-slate-900 select-none">
-        {/* Top bar (shown in standalone mode) */}
-        {!embedMode && (
-          <header className="flex h-12 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-7 w-7 items-center justify-center rounded-md bg-[#0088ff] text-xs font-bold text-white">
-                A
-              </div>
-              <span className="text-sm font-semibold text-slate-900">Aeoral Email Studio</span>
-              {statusMsg && (
-                <span className="ml-2 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
-                  {statusMsg}
-                </span>
+      <div className="flex h-screen flex-col bg-[#f8fafc] text-slate-900 select-none">
+        {/* Clean White Top Bar (matching reference screenshot) */}
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-5">
+          {/* Left Tabs: Blocks | Templates | Style | Settings */}
+          <div className="flex h-full items-center gap-6">
+            {(
+              [
+                { id: 'blocks', label: 'Blocks' },
+                { id: 'templates', label: 'Templates' },
+                { id: 'style', label: 'Style' },
+                { id: 'settings', label: 'Settings' },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                onClick={() => setLeftTab(t.id)}
+                className={`relative flex h-full items-center text-[13px] font-medium transition ${
+                  leftTab === t.id ? 'text-[#0D9488]' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {t.label}
+                {leftTab === t.id && (
+                  <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#0D9488]" />
+                )}
+              </button>
+            ))}
+          </div>
+
+          {/* Center Viewport Switcher */}
+          <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+            {(
+              [
+                { id: 'desktop', icon: Monitor, label: 'Desktop' },
+                { id: 'tablet', icon: Tablet, label: 'Tablet' },
+                { id: 'mobile', icon: Smartphone, label: 'Mobile' },
+              ] as const
+            ).map((vp) => {
+              const Icon = vp.icon;
+              return (
+                <button
+                  key={vp.id}
+                  onClick={() => setViewport(vp.id)}
+                  title={vp.label}
+                  className={`rounded-md px-2.5 py-1.5 transition ${
+                    viewport === vp.id
+                      ? 'bg-[#ccfbf1] text-[#0F766E] shadow-xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Right Actions */}
+          <div className="flex items-center gap-2">
+            {statusMsg && (
+              <span className="rounded-full bg-teal-50 px-2.5 py-1 text-xs font-medium text-[#0F766E]">
+                {statusMsg}
+              </span>
+            )}
+            <button
+              onClick={undo}
+              disabled={history.length === 0}
+              className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+              title="Undo"
+            >
+              <Undo2 className="h-4 w-4" />
+            </button>
+            <button
+              onClick={redo}
+              disabled={redoStack.length === 0}
+              className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+              title="Redo"
+            >
+              <Redo2 className="h-4 w-4" />
+            </button>
+            <button
+              onClick={handlePreviewHtml}
+              className="ml-1 flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <Eye className="h-3.5 w-3.5" /> Preview
+            </button>
+            <button
+              onClick={handleSaveExport}
+              className="rounded-lg bg-[#0F766E] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0D9488]"
+            >
+              Save
+            </button>
+          </div>
+        </header>
+
+        {/* 3-Pane Body */}
+        <div className="flex min-h-0 flex-1">
+          {/* Left Panel */}
+          <aside className="flex w-[280px] shrink-0 flex-col border-r border-slate-200 bg-white">
+            <div className="flex-1 overflow-y-auto p-4">
+              {leftTab === 'blocks' && (
+                <div className="space-y-5">
+                  <div className="grid grid-cols-3 gap-2.5">
+                    {BLOCK_TILES.map((tile) => (
+                      <DraggableBlockTile
+                        key={tile.type}
+                        type={tile.type}
+                        label={tile.label}
+                        Icon={tile.icon}
+                        onClick={() => addBlockToSelectedColumn(tile.type)}
+                      />
+                    ))}
+                    {customTools.map((tool) => (
+                      <DraggableBlockTile
+                        key={tool.name}
+                        type={tool.name}
+                        label={tool.label}
+                        Icon={Sparkles}
+                        isCustom
+                        onClick={() => addBlockToSelectedColumn(tool.name)}
+                      />
+                    ))}
+                  </div>
+
+                  <div className="border-t border-slate-100 pt-4">
+                    <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      Column Rows
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {ROW_LAYOUTS.map((layout) => (
+                        <button
+                          key={layout.label}
+                          onClick={() => addRowAt(layout.cells)}
+                          className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-2 text-[11px] font-medium text-slate-700 hover:border-[#0D9488] hover:text-[#0F766E]"
+                        >
+                          <Columns className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{layout.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {leftTab === 'templates' && (
+                <div className="space-y-3">
+                  <button
+                    onClick={() => setImportOpen(true)}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-[#0D9488] bg-teal-50/50 py-2.5 text-xs font-semibold text-[#0F766E] hover:bg-teal-50"
+                  >
+                    <Upload className="h-3.5 w-3.5" /> Import Unlayer JSON
+                  </button>
+
+                  {EMAIL_TEMPLATES.map((tpl) => (
+                    <button
+                      key={tpl.id}
+                      onClick={() => {
+                        commitDesign(() => structuredClone(tpl.design));
+                        setSelected(null);
+                        flash(`Loaded "${tpl.name}"`);
+                      }}
+                      className="w-full rounded-xl border border-slate-200 bg-white p-3 text-left transition hover:border-[#0D9488] hover:shadow-sm"
+                    >
+                      <div className="mb-1.5 flex items-center justify-between">
+                        <span className="text-xs font-semibold text-slate-900">{tpl.name}</span>
+                        <span
+                          className="rounded-full px-2 py-0.5 text-[10px] font-medium text-white"
+                          style={{ backgroundColor: tpl.accent }}
+                        >
+                          {tpl.category}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500">{tpl.description}</p>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {leftTab === 'style' && (
+                <div className="space-y-4">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      Canvas Background
+                    </label>
+                    <div className="flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1.5">
+                      <input
+                        type="color"
+                        value={design.body.values.backgroundColor || '#f8fafc'}
+                        onChange={(e) =>
+                          commitDesign((d) => {
+                            d.body.values.backgroundColor = e.target.value;
+                            return d;
+                          })
+                        }
+                        className="h-5 w-6 cursor-pointer rounded border-0 bg-transparent"
+                      />
+                      <span className="font-mono text-xs text-slate-600">
+                        {design.body.values.backgroundColor || '#f8fafc'}
+                      </span>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      Content Width
+                    </label>
+                    <input
+                      type="text"
+                      value={design.body.values.contentWidth || '600px'}
+                      onChange={(e) =>
+                        commitDesign((d) => {
+                          d.body.values.contentWidth = e.target.value;
+                          return d;
+                        })
+                      }
+                      className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      Default Font
+                    </label>
+                    <select
+                      value={design.body.values.fontFamily?.label || 'Inter'}
+                      onChange={(e) => {
+                        const found = FONT_OPTIONS.find((f) => f.label === e.target.value);
+                        if (found) {
+                          commitDesign((d) => {
+                            d.body.values.fontFamily = found;
+                            return d;
+                          });
+                        }
+                      }}
+                      className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs"
+                    >
+                      {FONT_OPTIONS.map((f) => (
+                        <option key={f.label} value={f.label}>
+                          {f.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      Preheader Text
+                    </label>
+                    <input
+                      type="text"
+                      value={design.body.values.preheaderText || ''}
+                      onChange={(e) =>
+                        commitDesign((d) => {
+                          d.body.values.preheaderText = e.target.value;
+                          return d;
+                        })
+                      }
+                      className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {leftTab === 'settings' && (
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold text-slate-800">Unlayer &amp; CDN Tools</p>
+                    <button
+                      onClick={handleMirrorImages}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      <Link2 className="h-3.5 w-3.5" /> Mirror Images to CDN
+                    </button>
+                    <button
+                      onClick={handleExportJson}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      <Download className="h-3.5 w-3.5" /> Export Unlayer JSON
+                    </button>
+                    {!embedMode && (
+                      <button
+                        onClick={() => setEmbedModalOpen(true)}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-900 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                      >
+                        <Code2 className="h-3.5 w-3.5" /> Embed SDK Snippet
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="border-t border-slate-100 pt-3">
+                    <p className="mb-2 text-xs font-semibold text-slate-800">Merge Tags</p>
+                    <div className="space-y-1.5">
+                      {Object.entries(mergeTags).map(([k, t]) => (
+                        <button
+                          key={k}
+                          onClick={() => {
+                            navigator.clipboard?.writeText(t.value);
+                            flash(`Copied ${t.value}`);
+                          }}
+                          className="flex w-full items-center justify-between rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs hover:bg-slate-50"
+                        >
+                          <span className="text-slate-700">{t.name}</span>
+                          <code className="text-[11px] text-[#0F766E]">{t.value}</code>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
               )}
             </div>
+          </aside>
 
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setImportOpen(true)}
-                className="flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-              >
-                <Upload className="h-3.5 w-3.5" /> Import JSON
-              </button>
-              <button
-                onClick={handleExportJson}
-                className="flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-              >
-                <Download className="h-3.5 w-3.5" /> Export JSON
-              </button>
-              <button
-                onClick={handlePreviewHtml}
-                className="flex items-center gap-1.5 rounded-md bg-[#0088ff] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0077e6]"
-              >
-                <Eye className="h-3.5 w-3.5" /> Preview HTML
-              </button>
-              <button
-                onClick={() => setEmbedModalOpen(true)}
-                className="flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
-              >
-                <Code2 className="h-3.5 w-3.5" /> Embed SDK
-              </button>
-            </div>
-          </header>
-        )}
-
-        {/* Unlayer Workspace: Canvas (Left) + Drawer (Right) + Icon Rail (Far Right) */}
-        <div className="relative flex min-h-0 flex-1">
-          {/* Canvas Area */}
+          {/* Center Canvas */}
           <main
-            className="relative flex-1 overflow-y-auto px-8 py-10"
-            style={{
-              backgroundColor: design.body.values.backgroundColor || '#f0f1f3',
-              backgroundImage:
-                'radial-gradient(rgba(148,163,184,0.22) 1px, transparent 1px)',
-              backgroundSize: '16px 16px',
-            }}
+            className="flex-1 overflow-y-auto px-6 py-8"
+            style={{ backgroundColor: design.body.values.backgroundColor || '#f8fafc' }}
             onClick={() => setSelected(null)}
           >
-            {embedMode && statusMsg && (
-              <div className="fixed left-4 top-3 z-30 rounded-full bg-slate-900 px-3 py-1 text-xs font-medium text-white shadow">
-                {statusMsg}
-              </div>
-            )}
-
             <div
-              className="mx-auto transition-all duration-200"
-              style={{
-                width:
-                  viewport === 'mobile' ? '375px' : design.body.values.contentWidth || '600px',
-                maxWidth: '100%',
-              }}
+              className="mx-auto overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-slate-200/80 transition-all duration-200"
+              style={{ width: canvasWidth, maxWidth: '100%' }}
             >
               {design.body.rows.length === 0 && (
-                <div className="rounded-lg border-2 border-dashed border-slate-300 bg-white/90 p-14 text-center">
-                  <p className="text-sm font-medium text-slate-600">No content here yet</p>
+                <div className="p-14 text-center">
+                  <LayoutTemplate className="mx-auto mb-2 h-8 w-8 text-slate-300" />
+                  <p className="text-sm font-medium text-slate-600">Start with a row or template</p>
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
                       addRowAt([1]);
                     }}
-                    className="mt-3 inline-flex items-center gap-1.5 rounded bg-[#0088ff] px-3 py-1.5 text-xs font-semibold text-white"
+                    className="mt-3 inline-flex items-center gap-1 rounded-lg bg-[#0F766E] px-3 py-1.5 text-xs font-semibold text-white"
                   >
                     <Plus className="h-3.5 w-3.5" /> Add Row
                   </button>
@@ -632,8 +914,8 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
                     }}
                     className={`group/row relative transition ${
                       isRowSelected
-                        ? 'ring-2 ring-[#0088ff]'
-                        : 'hover:ring-1 hover:ring-[#0088ff]/70'
+                        ? 'ring-2 ring-inset ring-[#0D9488]'
+                        : 'hover:ring-1 hover:ring-inset hover:ring-[#0D9488]/60'
                     }`}
                     style={{
                       backgroundColor:
@@ -643,32 +925,15 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
                       padding: row.values?.padding || '16px 20px',
                     }}
                   >
-                    {/* Unlayer-style Row Tag & Add Row (+) triggers */}
-                    <div className="pointer-events-none absolute -right-12 top-0 hidden flex-col gap-1 group-hover/row:pointer-events-auto group-hover/row:flex">
-                      <span className="rounded bg-[#0088ff] px-1.5 py-0.5 text-[10px] font-semibold text-white shadow">
-                        Row
-                      </span>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          deleteRow(rIdx);
-                        }}
-                        className="rounded bg-white p-1 text-red-600 shadow ring-1 ring-slate-200 hover:bg-red-50"
-                        title="Delete Row"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </div>
-
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        addRowAt([1], rIdx + 1);
+                        deleteRow(rIdx);
                       }}
-                      className="absolute -bottom-3 left-1/2 z-20 hidden -translate-x-1/2 items-center justify-center rounded-full bg-[#0088ff] p-1 text-white shadow group-hover/row:flex"
-                      title="Insert Row Below"
+                      className="absolute right-2 top-2 z-20 hidden rounded bg-white p-1 text-red-600 shadow ring-1 ring-slate-200 group-hover/row:block"
+                      title="Delete Row"
                     >
-                      <Plus className="h-3 w-3" />
+                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
 
                     <div className="flex flex-wrap">
@@ -689,12 +954,15 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
                             }}
                           >
                             {col.contents.length === 0 && (
-                              <div className="m-1 rounded border border-dashed border-slate-300 bg-slate-50/70 p-5 text-center text-[11px] text-slate-400">
-                                Drag a block here or click to select column
+                              <div className="m-1 rounded border border-dashed border-slate-300 p-4 text-center text-[11px] text-slate-400">
+                                Drop block here
                               </div>
                             )}
 
                             {col.contents.map((blk, bIdx) => {
+                              const hiddenOn = (blk.values.hideOn as Record<string, boolean>) || {};
+                              if (hiddenOn[viewport]) return null;
+
                               const isBlkSelected =
                                 selected?.rowIdx === rIdx &&
                                 selected?.colIdx === cIdx &&
@@ -707,22 +975,21 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
                                     e.stopPropagation();
                                     setSelected({ rowIdx: rIdx, colIdx: cIdx, contentIdx: bIdx });
                                   }}
-                                  className={`group/blk relative cursor-pointer transition ${
+                                  className={`relative cursor-pointer transition ${
                                     isBlkSelected
-                                      ? 'ring-2 ring-[#0088ff]'
-                                      : 'hover:ring-1 hover:ring-[#0088ff]/60'
+                                      ? 'ring-2 ring-[#0D9488]'
+                                      : 'hover:ring-1 hover:ring-[#0D9488]/50'
                                   }`}
                                   style={{ padding: blk.values.containerPadding || '10px' }}
                                 >
                                   {isBlkSelected && (
-                                    <div className="absolute -top-6 right-0 z-20 flex items-center gap-0.5 rounded bg-[#0088ff] px-1.5 py-0.5 text-white shadow">
+                                    <div className="absolute -top-6 right-0 z-20 flex items-center gap-0.5 rounded bg-[#0F766E] px-1.5 py-0.5 text-white shadow">
                                       <button
                                         onClick={(e) => {
                                           e.stopPropagation();
                                           moveBlock(rIdx, cIdx, bIdx, -1);
                                         }}
-                                        className="p-0.5 hover:bg-blue-700"
-                                        title="Move Up"
+                                        className="p-0.5 hover:bg-teal-700"
                                       >
                                         <ArrowUp className="h-3 w-3" />
                                       </button>
@@ -731,8 +998,7 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
                                           e.stopPropagation();
                                           moveBlock(rIdx, cIdx, bIdx, 1);
                                         }}
-                                        className="p-0.5 hover:bg-blue-700"
-                                        title="Move Down"
+                                        className="p-0.5 hover:bg-teal-700"
                                       >
                                         <ArrowDown className="h-3 w-3" />
                                       </button>
@@ -741,8 +1007,7 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
                                           e.stopPropagation();
                                           duplicateBlock(rIdx, cIdx, bIdx);
                                         }}
-                                        className="p-0.5 hover:bg-blue-700"
-                                        title="Duplicate"
+                                        className="p-0.5 hover:bg-teal-700"
                                       >
                                         <Copy className="h-3 w-3" />
                                       </button>
@@ -752,7 +1017,6 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
                                           deleteBlock(rIdx, cIdx, bIdx);
                                         }}
                                         className="p-0.5 hover:bg-red-600"
-                                        title="Delete"
                                       >
                                         <Trash2 className="h-3 w-3" />
                                       </button>
@@ -771,288 +1035,447 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
                 );
               })}
             </div>
-
-            {/* Unlayer-style Floating Bottom-Left Controls */}
-            <div className="fixed bottom-4 left-4 z-30 flex items-center gap-1 rounded-lg border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur">
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  undo();
-                }}
-                disabled={history.length === 0}
-                className="rounded p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
-                title="Undo"
-              >
-                <Undo2 className="h-4 w-4" />
-              </button>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  redo();
-                }}
-                disabled={redoStack.length === 0}
-                className="rounded p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
-                title="Redo"
-              >
-                <Redo2 className="h-4 w-4" />
-              </button>
-              <div className="mx-1 h-4 w-px bg-slate-200" />
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setViewport('desktop');
-                }}
-                className={`rounded p-1.5 ${
-                  viewport === 'desktop'
-                    ? 'bg-[#0088ff] text-white'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
-                title="Desktop View"
-              >
-                <Monitor className="h-4 w-4" />
-              </button>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setViewport('mobile');
-                }}
-                className={`rounded p-1.5 ${
-                  viewport === 'mobile'
-                    ? 'bg-[#0088ff] text-white'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
-                title="Mobile View"
-              >
-                <Smartphone className="h-4 w-4" />
-              </button>
-              <div className="mx-1 h-4 w-px bg-slate-200" />
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handlePreviewHtml();
-                }}
-                className="rounded p-1.5 text-slate-600 hover:bg-slate-100"
-                title="Preview Compiled HTML"
-              >
-                <Eye className="h-4 w-4" />
-              </button>
-            </div>
           </main>
 
-          {/* Right Drawer: Property Inspector OR Active Rail Tab */}
-          <aside className="flex w-[336px] shrink-0 flex-col border-l border-slate-200 bg-[#f9fafb]">
-            {selectedBlock ? (
-              <div className="flex h-full flex-col bg-white">
-                <div className="flex h-11 items-center justify-between border-b border-slate-200 px-4">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                    {selectedBlock.type}
-                  </span>
-                  <button
-                    onClick={() => setSelected(null)}
-                    className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                    title="Close Inspector"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
+          {/* Right Inspector Panel (Content | Style | Settings) */}
+          <aside className="flex w-[310px] shrink-0 flex-col border-l border-slate-200 bg-white">
+            <div className="flex h-11 shrink-0 items-center justify-around border-b border-slate-200 px-3">
+              {(['content', 'style', 'settings'] as const).map((tab) => (
+                <button
+                  key={tab}
+                  onClick={() => setRightTab(tab)}
+                  className={`relative flex h-full items-center px-2 text-xs font-medium capitalize transition ${
+                    rightTab === tab ? 'text-[#0D9488]' : 'text-slate-500 hover:text-slate-900'
+                  }`}
+                >
+                  {tab}
+                  {rightTab === tab && (
+                    <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#0D9488]" />
+                  )}
+                </button>
+              ))}
+            </div>
 
-                <div className="flex-1 overflow-y-auto p-4 space-y-4">
-                  {(selectedBlock.type === 'heading' || selectedBlock.type === 'text') && (
-                    <InspectorSection title="Text">
+            <div className="flex-1 overflow-y-auto p-4">
+              {!selectedBlock && !selectedRow && (
+                <p className="text-xs text-slate-400">
+                  Click any block or row on the canvas to edit its properties.
+                </p>
+              )}
+
+              {selectedBlock && rightTab === 'content' && (
+                <div className="space-y-4">
+                  {(selectedBlock.type === 'heading' ||
+                    selectedBlock.type === 'text' ||
+                    selectedBlock.type === 'footer') && (
+                    <>
+                      <div>
+                        <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                          Text
+                        </label>
+                        <div className="overflow-hidden rounded-lg border border-slate-200">
+                          <div className="flex items-center gap-1 border-b border-slate-200 bg-slate-50 px-2 py-1.5 text-slate-600">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSelectedBlock({
+                                  text: `<b>${selectedBlock.values.text || ''}</b>`,
+                                })
+                              }
+                              className="rounded p-1 hover:bg-slate-200"
+                            >
+                              <Bold className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSelectedBlock({
+                                  text: `<i>${selectedBlock.values.text || ''}</i>`,
+                                })
+                              }
+                              className="rounded p-1 hover:bg-slate-200"
+                            >
+                              <Italic className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSelectedBlock({
+                                  text: `<u>${selectedBlock.values.text || ''}</u>`,
+                                })
+                              }
+                              className="rounded p-1 hover:bg-slate-200"
+                            >
+                              <Underline className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSelectedBlock({
+                                  text: `${selectedBlock.values.text || ''} {{customer_name}}`,
+                                })
+                              }
+                              className="ml-auto rounded bg-teal-50 px-1.5 py-0.5 text-[10px] font-medium text-[#0F766E]"
+                            >
+                              +Tag
+                            </button>
+                          </div>
+                          <textarea
+                            rows={4}
+                            value={selectedBlock.values.text || ''}
+                            onChange={(e) => updateSelectedBlock({ text: e.target.value })}
+                            className="w-full p-2.5 text-xs text-slate-800 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  {selectedBlock.type === 'table' && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-medium text-slate-700">Table Cells</label>
+                        <button
+                          onClick={() => {
+                            const rows = structuredClone(
+                              (selectedBlock.values.tableRows as string[][]) || [
+                                ['Col 1', 'Col 2'],
+                              ]
+                            );
+                            const colCount = rows[0]?.length || 2;
+                            rows.push(Array(colCount).fill('Value'));
+                            updateSelectedBlock({ tableRows: rows });
+                          }}
+                          className="rounded bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-[#0F766E]"
+                        >
+                          + Row
+                        </button>
+                      </div>
+                      {((selectedBlock.values.tableRows as string[][]) || []).map((row, rI) => (
+                        <div key={rI} className="flex gap-1">
+                          {row.map((cell, cI) => (
+                            <input
+                              key={cI}
+                              value={cell}
+                              onChange={(e) => {
+                                const rows = structuredClone(
+                                  selectedBlock.values.tableRows as string[][]
+                                );
+                                rows[rI][cI] = e.target.value;
+                                updateSelectedBlock({ tableRows: rows });
+                              }}
+                              className="w-full rounded border border-slate-200 px-1.5 py-1 text-[11px]"
+                            />
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {selectedBlock.type === 'card' && (
+                    <div className="space-y-2.5">
+                      <div>
+                        <label className="mb-1 block text-xs text-slate-600">Title</label>
+                        <input
+                          type="text"
+                          value={String(selectedBlock.values.cardTitle || '')}
+                          onChange={(e) => updateSelectedBlock({ cardTitle: e.target.value })}
+                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs text-slate-600">Price (optional)</label>
+                        <input
+                          type="text"
+                          value={String(selectedBlock.values.cardPrice || '')}
+                          onChange={(e) => updateSelectedBlock({ cardPrice: e.target.value })}
+                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs text-slate-600">Description</label>
+                        <textarea
+                          rows={2}
+                          value={String(selectedBlock.values.cardBody || '')}
+                          onChange={(e) => updateSelectedBlock({ cardBody: e.target.value })}
+                          className="w-full rounded-lg border border-slate-200 p-2 text-xs"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {selectedBlock.type === 'list' && (
+                    <div>
+                      <label className="mb-1 block text-xs text-slate-600">
+                        List Items (one per line)
+                      </label>
                       <textarea
-                        rows={4}
-                        value={selectedBlock.values.text || ''}
-                        onChange={(e) => updateSelectedBlock({ text: e.target.value })}
-                        className="w-full rounded border border-slate-300 p-2 text-xs focus:border-[#0088ff] focus:outline-none"
+                        rows={5}
+                        value={((selectedBlock.values.listItems as string[]) || []).join('\n')}
+                        onChange={(e) =>
+                          updateSelectedBlock({ listItems: e.target.value.split('\n') })
+                        }
+                        className="w-full rounded-lg border border-slate-200 p-2 text-xs"
                       />
-                      <div className="mt-2 flex flex-wrap gap-1">
-                        {Object.entries(mergeTags).map(([k, t]) => (
-                          <button
-                            key={k}
-                            onClick={() =>
-                              updateSelectedBlock({
-                                text: `${selectedBlock.values.text || ''} ${t.value}`,
-                              })
-                            }
-                            className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 hover:bg-blue-100"
-                          >
-                            +{t.name}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="mt-3 grid grid-cols-2 gap-2">
-                        <div>
-                          <label className="mb-1 block text-[11px] text-slate-500">Font Size</label>
-                          <input
-                            type="text"
-                            value={selectedBlock.values.fontSize || '14px'}
-                            onChange={(e) => updateSelectedBlock({ fontSize: e.target.value })}
-                            className="w-full rounded border border-slate-300 px-2 py-1 text-xs"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-[11px] text-slate-500">Color</label>
-                          <input
-                            type="color"
-                            value={selectedBlock.values.color || '#111827'}
-                            onChange={(e) => updateSelectedBlock({ color: e.target.value })}
-                            className="h-7 w-full rounded border border-slate-300"
-                          />
-                        </div>
-                      </div>
-                    </InspectorSection>
+                    </div>
+                  )}
+
+                  {selectedBlock.type === 'header' && (
+                    <div>
+                      <label className="mb-1 block text-xs text-slate-600">Brand Name</label>
+                      <input
+                        type="text"
+                        value={String(selectedBlock.values.brandName || '')}
+                        onChange={(e) => updateSelectedBlock({ brandName: e.target.value })}
+                        className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
                   )}
 
                   {selectedBlock.type === 'button' && (
-                    <InspectorSection title="Button & Action">
-                      <label className="mb-1 block text-[11px] text-slate-500">Label</label>
-                      <input
-                        type="text"
-                        value={selectedBlock.values.text || ''}
-                        onChange={(e) => updateSelectedBlock({ text: e.target.value })}
-                        className="mb-2 w-full rounded border border-slate-300 px-2 py-1.5 text-xs"
-                      />
-                      <label className="mb-1 block text-[11px] text-slate-500">Link URL</label>
-                      <input
-                        type="text"
-                        value={selectedBlock.values.href?.values?.href || ''}
-                        onChange={(e) =>
-                          updateSelectedBlock({
-                            href: {
-                              name: 'web',
-                              values: { href: e.target.value, target: '_blank' },
-                            },
-                          })
-                        }
-                        className="mb-2 w-full rounded border border-slate-300 px-2 py-1.5 text-xs"
-                      />
-                      <div className="grid grid-cols-2 gap-2">
-                        <div>
-                          <label className="mb-1 block text-[11px] text-slate-500">
-                            Background
-                          </label>
-                          <input
-                            type="color"
-                            value={selectedBlock.values.buttonColors?.backgroundColor || '#2563eb'}
-                            onChange={(e) =>
-                              updateSelectedBlock({
-                                buttonColors: {
-                                  ...selectedBlock.values.buttonColors,
-                                  backgroundColor: e.target.value,
-                                },
-                              })
-                            }
-                            className="h-7 w-full rounded border border-slate-300"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-[11px] text-slate-500">Text</label>
-                          <input
-                            type="color"
-                            value={selectedBlock.values.buttonColors?.color || '#ffffff'}
-                            onChange={(e) =>
-                              updateSelectedBlock({
-                                buttonColors: {
-                                  ...selectedBlock.values.buttonColors,
-                                  color: e.target.value,
-                                },
-                              })
-                            }
-                            className="h-7 w-full rounded border border-slate-300"
-                          />
-                        </div>
+                    <div className="space-y-2.5">
+                      <div>
+                        <label className="mb-1 block text-xs text-slate-600">Button Label</label>
+                        <input
+                          type="text"
+                          value={selectedBlock.values.text || ''}
+                          onChange={(e) => updateSelectedBlock({ text: e.target.value })}
+                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+                        />
                       </div>
-                    </InspectorSection>
+                      <div>
+                        <label className="mb-1 block text-xs text-slate-600">URL</label>
+                        <input
+                          type="text"
+                          value={selectedBlock.values.href?.values?.href || ''}
+                          onChange={(e) =>
+                            updateSelectedBlock({
+                              href: { name: 'web', values: { href: e.target.value, target: '_blank' } },
+                            })
+                          }
+                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+                        />
+                      </div>
+                    </div>
                   )}
 
-                  {selectedBlock.type === 'image' && (
-                    <InspectorSection title="Image">
-                      <label className="mb-1 block text-[11px] text-slate-500">Image URL</label>
-                      <input
-                        type="text"
-                        value={selectedBlock.values.src?.url || ''}
-                        onChange={(e) =>
-                          updateSelectedBlock({
-                            src: { ...selectedBlock.values.src, url: e.target.value },
-                          })
-                        }
-                        className="mb-2 w-full rounded border border-slate-300 px-2 py-1.5 text-xs"
-                      />
-                      <label className="mb-2 flex cursor-pointer items-center justify-center gap-1.5 rounded border border-dashed border-[#0088ff] bg-blue-50/50 py-2 text-xs font-medium text-[#0088ff] hover:bg-blue-50">
+                  {(selectedBlock.type === 'image' || selectedBlock.type === 'gif') && (
+                    <div className="space-y-2.5">
+                      <div>
+                        <label className="mb-1 block text-xs text-slate-600">Image / GIF URL</label>
+                        <input
+                          type="text"
+                          value={selectedBlock.values.src?.url || ''}
+                          onChange={(e) =>
+                            updateSelectedBlock({
+                              src: { ...selectedBlock.values.src, url: e.target.value },
+                            })
+                          }
+                          className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+                        />
+                      </div>
+                      <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-[#0D9488] bg-teal-50/50 py-2 text-xs font-medium text-[#0F766E]">
                         <Upload className="h-3.5 w-3.5" />
-                        {uploading ? 'Uploading...' : 'Upload Image to CDN'}
+                        {uploading ? 'Uploading...' : 'Upload to CDN'}
                         <input
                           type="file"
                           accept="image/png,image/jpeg,image/webp,image/gif"
                           className="hidden"
                           onChange={(e) => {
                             const f = e.target.files?.[0];
-                            if (f) handleUploadImage(f, true);
+                            if (f) handleUploadImage(f);
                           }}
                         />
                       </label>
-                      <label className="mb-1 block text-[11px] text-slate-500">Alt Text</label>
-                      <input
-                        type="text"
-                        value={selectedBlock.values.altText || ''}
-                        onChange={(e) => updateSelectedBlock({ altText: e.target.value })}
-                        className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs"
-                      />
-                    </InspectorSection>
+                    </div>
                   )}
 
                   {selectedBlock.type === 'html' && (
-                    <InspectorSection title="Custom HTML">
+                    <div>
+                      <label className="mb-1 block text-xs text-slate-600">Raw HTML</label>
                       <textarea
-                        rows={7}
+                        rows={6}
                         value={selectedBlock.values.html || ''}
                         onChange={(e) => updateSelectedBlock({ html: e.target.value })}
-                        className="w-full rounded border border-slate-300 p-2 font-mono text-xs"
+                        className="w-full rounded-lg border border-slate-200 p-2 font-mono text-xs"
                       />
-                    </InspectorSection>
-                  )}
-
-                  {selectedBlock.type === 'spacer' && (
-                    <InspectorSection title="Height">
-                      <input
-                        type="text"
-                        value={selectedBlock.values.height || '24px'}
-                        onChange={(e) => updateSelectedBlock({ height: e.target.value })}
-                        className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs"
-                      />
-                    </InspectorSection>
-                  )}
-
-                  <InspectorSection title="Spacing & Alignment">
-                    <div className="mb-2 flex gap-1">
-                      {(['left', 'center', 'right'] as const).map((align) => (
-                        <button
-                          key={align}
-                          onClick={() => updateSelectedBlock({ textAlign: align })}
-                          className={`flex-1 rounded border py-1.5 ${
-                            selectedBlock.values.textAlign === align
-                              ? 'border-[#0088ff] bg-blue-50 text-[#0088ff]'
-                              : 'border-slate-200 text-slate-600'
-                          }`}
-                        >
-                          {align === 'left' && <AlignLeft className="mx-auto h-3.5 w-3.5" />}
-                          {align === 'center' && <AlignCenter className="mx-auto h-3.5 w-3.5" />}
-                          {align === 'right' && <AlignRight className="mx-auto h-3.5 w-3.5" />}
-                        </button>
-                      ))}
                     </div>
-                    <label className="mb-1 block text-[11px] text-slate-500">
-                      Container Padding
-                    </label>
+                  )}
+
+                  {/* Font / Size / Color / Align rows matching reference screenshot */}
+                  <div className="space-y-3 border-t border-slate-100 pt-3">
+                    <div className="grid grid-cols-[64px_1fr] items-center gap-2">
+                      <span className="text-xs text-slate-500">Font</span>
+                      <select
+                        value={selectedBlock.values.fontFamily?.label || 'Inter'}
+                        onChange={(e) => {
+                          const f = FONT_OPTIONS.find((x) => x.label === e.target.value);
+                          if (f) updateSelectedBlock({ fontFamily: f });
+                        }}
+                        className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+                      >
+                        {FONT_OPTIONS.map((f) => (
+                          <option key={f.label} value={f.label}>
+                            {f.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="grid grid-cols-[64px_1fr] items-center gap-2">
+                      <span className="text-xs text-slate-500">Size</span>
+                      <div className="flex items-center rounded-lg border border-slate-200 px-2.5 py-1.5">
+                        <input
+                          type="text"
+                          value={String(selectedBlock.values.fontSize || '15px').replace('px', '')}
+                          onChange={(e) =>
+                            updateSelectedBlock({
+                              fontSize: `${e.target.value.replace(/[^0-9]/g, '') || '15'}px`,
+                            })
+                          }
+                          className="w-full text-xs focus:outline-none"
+                        />
+                        <span className="text-xs text-slate-400">px</span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-[64px_1fr] items-center gap-2">
+                      <span className="text-xs text-slate-500">Color</span>
+                      <div className="flex items-center gap-2 rounded-lg border border-slate-200 px-2 py-1">
+                        <input
+                          type="color"
+                          value={selectedBlock.values.color || '#0F172A'}
+                          onChange={(e) => updateSelectedBlock({ color: e.target.value })}
+                          className="h-5 w-6 cursor-pointer rounded border-0 bg-transparent"
+                        />
+                        <input
+                          type="text"
+                          value={selectedBlock.values.color || '#0F172A'}
+                          onChange={(e) => updateSelectedBlock({ color: e.target.value })}
+                          className="w-full font-mono text-xs focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-[64px_1fr] items-center gap-2">
+                      <span className="text-xs text-slate-500">Align</span>
+                      <div className="flex rounded-lg border border-slate-200 p-0.5">
+                        {(
+                          [
+                            { id: 'left', icon: AlignLeft },
+                            { id: 'center', icon: AlignCenter },
+                            { id: 'right', icon: AlignRight },
+                            { id: 'justify', icon: AlignJustify },
+                          ] as const
+                        ).map((a) => {
+                          const Icon = a.icon;
+                          return (
+                            <button
+                              key={a.id}
+                              onClick={() => updateSelectedBlock({ textAlign: a.id })}
+                              className={`flex-1 rounded-md py-1 ${
+                                selectedBlock.values.textAlign === a.id
+                                  ? 'bg-[#ccfbf1] text-[#0F766E]'
+                                  : 'text-slate-500 hover:text-slate-800'
+                              }`}
+                            >
+                              <Icon className="mx-auto h-3.5 w-3.5" />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {selectedBlock && rightTab === 'style' && (
+                <div className="space-y-3">
+                  <div>
+                    <label className="mb-1 block text-xs text-slate-600">Container Padding</label>
                     <input
                       type="text"
                       value={selectedBlock.values.containerPadding || '10px'}
                       onChange={(e) => updateSelectedBlock({ containerPadding: e.target.value })}
-                      className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs"
+                      className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
                     />
-                  </InspectorSection>
+                  </div>
+                  {selectedBlock.type === 'button' && (
+                    <div>
+                      <label className="mb-1 block text-xs text-slate-600">
+                        Button Background
+                      </label>
+                      <input
+                        type="color"
+                        value={selectedBlock.values.buttonColors?.backgroundColor || '#0d9488'}
+                        onChange={(e) =>
+                          updateSelectedBlock({
+                            buttonColors: {
+                              ...selectedBlock.values.buttonColors,
+                              backgroundColor: e.target.value,
+                            },
+                          })
+                        }
+                        className="h-8 w-full rounded-lg border border-slate-200"
+                      />
+                    </div>
+                  )}
+                  {selectedBlock.type === 'spacer' && (
+                    <div>
+                      <label className="mb-1 block text-xs text-slate-600">Spacer Height</label>
+                      <input
+                        type="text"
+                        value={selectedBlock.values.height || '24px'}
+                        onChange={(e) => updateSelectedBlock({ height: e.target.value })}
+                        className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
 
-                  <InspectorSection title="Display Condition" defaultOpen={false}>
+              {selectedBlock && rightTab === 'settings' && (
+                <div className="space-y-4">
+                  {/* Show on (Desktop | Tablet | Mobile) matching screenshot */}
+                  <div className="grid grid-cols-[64px_1fr] items-center gap-2">
+                    <span className="text-xs text-slate-500">Show on</span>
+                    <div className="flex rounded-lg border border-slate-200 p-0.5">
+                      {(
+                        [
+                          { id: 'desktop', icon: Monitor },
+                          { id: 'tablet', icon: Tablet },
+                          { id: 'mobile', icon: Smartphone },
+                        ] as const
+                      ).map((dev) => {
+                        const Icon = dev.icon;
+                        const hiddenOn =
+                          (selectedBlock.values.hideOn as Record<string, boolean>) || {};
+                        const isVisible = !hiddenOn[dev.id];
+                        return (
+                          <button
+                            key={dev.id}
+                            onClick={() =>
+                              updateSelectedBlock({
+                                hideOn: { ...hiddenOn, [dev.id]: isVisible },
+                              })
+                            }
+                            className={`flex-1 rounded-md py-1.5 ${
+                              isVisible
+                                ? 'bg-[#ccfbf1] text-[#0F766E]'
+                                : 'text-slate-400 hover:text-slate-700'
+                            }`}
+                          >
+                            <Icon className="mx-auto h-3.5 w-3.5" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="border-t border-slate-100 pt-3">
+                    <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                      Display Condition
+                    </label>
                     <input
                       type="text"
                       placeholder="Before (e.g. {% if vip %})"
@@ -1065,7 +1488,7 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
                           },
                         })
                       }
-                      className="mb-1.5 w-full rounded border border-slate-300 px-2 py-1 font-mono text-[11px]"
+                      className="mb-1.5 w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-mono text-[11px]"
                     />
                     <input
                       type="text"
@@ -1079,29 +1502,17 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
                           },
                         })
                       }
-                      className="w-full rounded border border-slate-300 px-2 py-1 font-mono text-[11px]"
+                      className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-mono text-[11px]"
                     />
-                  </InspectorSection>
+                  </div>
                 </div>
-              </div>
-            ) : selectedRow ? (
-              <div className="flex h-full flex-col bg-white">
-                <div className="flex h-11 items-center justify-between border-b border-slate-200 px-4">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                    Row Properties
-                  </span>
-                  <button
-                    onClick={() => setSelected(null)}
-                    className="rounded p-1 text-slate-400 hover:bg-slate-100"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-                <div className="space-y-4 p-4">
+              )}
+
+              {!selectedBlock && selectedRow && (
+                <div className="space-y-3">
+                  <p className="text-xs font-semibold text-slate-700">Row Settings</p>
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-600">
-                      Content Background
-                    </label>
+                    <label className="mb-1 block text-xs text-slate-600">Background</label>
                     <input
                       type="color"
                       value={selectedRow.values?.columnsBackgroundColor || '#ffffff'}
@@ -1112,13 +1523,11 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
                           return d;
                         })
                       }
-                      className="h-8 w-full rounded border border-slate-300"
+                      className="h-8 w-full rounded-lg border border-slate-200"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-600">
-                      Padding
-                    </label>
+                    <label className="mb-1 block text-xs text-slate-600">Padding</label>
                     <input
                       type="text"
                       value={selectedRow.values?.padding || '16px 20px'}
@@ -1129,200 +1538,23 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
                           return d;
                         })
                       }
-                      className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs"
+                      className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
                     />
                   </div>
                 </div>
-              </div>
-            ) : (
-              <div className="flex h-full flex-col">
-                <div className="flex h-11 items-center border-b border-slate-200 bg-white px-4">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                    {railTab === 'content' && 'Content'}
-                    {railTab === 'blocks' && 'Row Layouts'}
-                    {railTab === 'body' && 'Body Settings'}
-                    {railTab === 'images' && 'Images & CDN'}
-                  </span>
-                </div>
-
-                <div className="flex-1 overflow-y-auto p-3.5">
-                  {railTab === 'content' && (
-                    <div className="grid grid-cols-3 gap-2">
-                      {CONTENT_TILES.map((tile) => (
-                        <DraggableContentTile
-                          key={tile.type}
-                          type={tile.type}
-                          label={tile.label}
-                          Icon={tile.icon}
-                          onClick={() => addBlockToSelectedColumn(tile.type)}
-                        />
-                      ))}
-                      {customTools.map((tool) => (
-                        <DraggableContentTile
-                          key={tool.name}
-                          type={tool.name}
-                          label={tool.label}
-                          Icon={Sparkles}
-                          isCustom
-                          onClick={() => addBlockToSelectedColumn(tool.name)}
-                        />
-                      ))}
-                    </div>
-                  )}
-
-                  {railTab === 'blocks' && (
-                    <div className="space-y-2.5">
-                      {ROW_LAYOUTS.map((layout) => {
-                        const sum = layout.cells.reduce((a, b) => a + b, 0);
-                        return (
-                          <button
-                            key={layout.label}
-                            onClick={() => addRowAt(layout.cells)}
-                            className="w-full rounded border border-slate-200 bg-white p-2.5 text-left transition hover:border-[#0088ff]"
-                          >
-                            <div className="mb-1.5 flex gap-1">
-                              {layout.cells.map((c, i) => (
-                                <div
-                                  key={i}
-                                  style={{ width: `${(c / sum) * 100}%` }}
-                                  className="h-5 rounded-sm bg-slate-200/80"
-                                />
-                              ))}
-                            </div>
-                            <span className="text-[11px] font-medium text-slate-600">
-                              {layout.label}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {railTab === 'body' && (
-                    <div className="space-y-4 rounded border border-slate-200 bg-white p-3.5">
-                      <div>
-                        <label className="mb-1 block text-xs font-medium text-slate-600">
-                          Background Color
-                        </label>
-                        <input
-                          type="color"
-                          value={design.body.values.backgroundColor || '#f0f1f3'}
-                          onChange={(e) =>
-                            commitDesign((d) => {
-                              d.body.values.backgroundColor = e.target.value;
-                              return d;
-                            })
-                          }
-                          className="h-8 w-full rounded border border-slate-300"
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-xs font-medium text-slate-600">
-                          Content Width
-                        </label>
-                        <input
-                          type="text"
-                          value={design.body.values.contentWidth || '600px'}
-                          onChange={(e) =>
-                            commitDesign((d) => {
-                              d.body.values.contentWidth = e.target.value;
-                              return d;
-                            })
-                          }
-                          className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs"
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-xs font-medium text-slate-600">
-                          Preheader Text
-                        </label>
-                        <input
-                          type="text"
-                          value={design.body.values.preheaderText || ''}
-                          onChange={(e) =>
-                            commitDesign((d) => {
-                              d.body.values.preheaderText = e.target.value;
-                              return d;
-                            })
-                          }
-                          className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs"
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {railTab === 'images' && (
-                    <div className="space-y-3">
-                      <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-slate-300 bg-white p-5 text-center text-xs font-medium text-slate-600 hover:border-[#0088ff]">
-                        <Upload className="h-5 w-5 text-[#0088ff]" />
-                        <span>{uploading ? 'Uploading...' : 'Upload Image to CDN'}</span>
-                        <span className="text-[10px] text-slate-400">
-                          PNG, JPG, WEBP, GIF (max 5 MB)
-                        </span>
-                        <input
-                          type="file"
-                          accept="image/png,image/jpeg,image/webp,image/gif"
-                          className="hidden"
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            if (f) handleUploadImage(f, false);
-                          }}
-                        />
-                      </label>
-                      <button
-                        onClick={handleMirrorImages}
-                        className="flex w-full items-center justify-center gap-1.5 rounded border border-slate-200 bg-white py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                      >
-                        <Link2 className="h-3.5 w-3.5" /> Mirror Unlayer CDN Images
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
+              )}
+            </div>
           </aside>
-
-          {/* Unlayer-style Far-Right Vertical Icon Rail */}
-          <nav className="flex w-[64px] shrink-0 flex-col items-center border-l border-slate-200 bg-white py-2">
-            {[
-              { id: 'content', label: 'Content', icon: LayoutGrid },
-              { id: 'blocks', label: 'Blocks', icon: Layers },
-              { id: 'body', label: 'Body', icon: Palette },
-              { id: 'images', label: 'Images', icon: ImageIcon },
-            ].map((item) => {
-              const Icon = item.icon;
-              const active = !selectedBlock && !selectedRow && railTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => {
-                    setSelected(null);
-                    setRailTab(item.id as typeof railTab);
-                  }}
-                  className={`flex w-full flex-col items-center gap-1 py-3 text-[10px] font-medium transition ${
-                    active
-                      ? 'border-l-2 border-[#0088ff] bg-blue-50/50 text-[#0088ff]'
-                      : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
         </div>
 
-        {/* Drag Overlay */}
         <DragOverlay>
           {activeDragType && (
-            <div className="rounded border border-[#0088ff] bg-white px-4 py-2 text-xs font-semibold text-[#0088ff] shadow-lg">
+            <div className="rounded-lg border border-[#0D9488] bg-white px-4 py-2 text-xs font-semibold text-[#0F766E] shadow-lg">
               Drop {activeDragType}
             </div>
           )}
         </DragOverlay>
 
-        {/* Modals */}
         {importOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
             <div className="w-full max-w-xl rounded-xl bg-white p-5 shadow-xl">
@@ -1332,18 +1564,18 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
                 placeholder='Paste Unlayer JSON here ({ "body": { "rows": [...] } })'
                 value={importText}
                 onChange={(e) => setImportText(e.target.value)}
-                className="w-full rounded border border-slate-300 p-2 font-mono text-xs"
+                className="w-full rounded-lg border border-slate-300 p-2 font-mono text-xs"
               />
               <div className="mt-3 flex justify-end gap-2">
                 <button
                   onClick={() => setImportOpen(false)}
-                  className="rounded border border-slate-200 px-3 py-1.5 text-xs font-medium"
+                  className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleImportJson}
-                  className="rounded bg-[#0088ff] px-3 py-1.5 text-xs font-semibold text-white"
+                  className="rounded-lg bg-[#0F766E] px-3 py-1.5 text-xs font-semibold text-white"
                 >
                   Load Design
                 </button>
@@ -1356,20 +1588,20 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
             <div className="flex h-[85vh] w-full max-w-4xl flex-col rounded-xl bg-white p-5 shadow-xl">
               <div className="mb-3 flex items-center justify-between">
-                <h3 className="text-sm font-bold">Compiled Email-Safe HTML (MJML)</h3>
+                <h3 className="text-sm font-bold">Compiled Email-Safe HTML</h3>
                 <div className="flex gap-2">
                   <button
                     onClick={() => {
                       navigator.clipboard?.writeText(previewHtml);
                       flash('Copied compiled HTML');
                     }}
-                    className="rounded border border-slate-200 px-3 py-1 text-xs font-medium"
+                    className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-medium"
                   >
                     Copy HTML
                   </button>
                   <button
                     onClick={() => setPreviewOpen(false)}
-                    className="rounded bg-slate-900 px-3 py-1 text-xs font-semibold text-white"
+                    className="rounded-lg bg-slate-900 px-3 py-1 text-xs font-semibold text-white"
                   >
                     Close
                   </button>
@@ -1379,7 +1611,7 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
                 title="Compiled HTML Preview"
                 sandbox=""
                 srcDoc={previewHtml}
-                className="flex-1 rounded border border-slate-200 bg-white"
+                className="flex-1 rounded-lg border border-slate-200 bg-white"
               />
             </div>
           </div>
@@ -1388,25 +1620,25 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
         {embedModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
             <div className="w-full max-w-2xl rounded-xl bg-white p-5 shadow-xl">
-              <h3 className="mb-2 text-sm font-bold">Embed in Any Site (Just Like Unlayer)</h3>
+              <h3 className="mb-2 text-sm font-bold">Embed in Any Site (Unlayer-Compatible SDK)</h3>
               <pre className="overflow-x-auto rounded-lg bg-slate-900 p-4 text-xs text-slate-100">
-{`<div id="editor-container" style="height: 700px;"></div>
+{`<div id="editor-container" style="height: 720px;"></div>
 <script src="https://editor.aeoral.com/embed.js"></script>
 <script>
   unlayer.init({
     id: 'editor-container',
     projectId: 1,
-    displayMode: 'email',
-    mergeTags: {
-      customer_name: { name: 'Customer Name', value: '{{customer_name}}' }
-    }
+    displayMode: 'email'
   });
+
+  // unlayer.loadDesign(unlayerJson);
+  // unlayer.exportHtml(({ design, html }) => console.log(design, html));
 </script>`}
               </pre>
               <div className="mt-4 flex justify-end">
                 <button
                   onClick={() => setEmbedModalOpen(false)}
-                  className="rounded bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
+                  className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
                 >
                   Done
                 </button>
@@ -1419,31 +1651,6 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
   );
 }
 
-function InspectorSection({
-  title,
-  children,
-  defaultOpen = true,
-}: {
-  title: string;
-  children: React.ReactNode;
-  defaultOpen?: boolean;
-}) {
-  const [open, setOpen] = useState(defaultOpen);
-  return (
-    <div className="border-b border-slate-200 pb-3">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className="mb-2 flex w-full items-center justify-between text-xs font-semibold text-slate-700"
-      >
-        <span>{title}</span>
-        {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-      </button>
-      {open && <div>{children}</div>}
-    </div>
-  );
-}
-
 function BlockPreview({ block }: { block: UnlayerContent }) {
   const v = block.values || {};
   switch (block.type) {
@@ -1451,10 +1658,11 @@ function BlockPreview({ block }: { block: UnlayerContent }) {
       return (
         <div
           style={{
-            fontSize: v.fontSize || '22px',
+            fontSize: v.fontSize || '24px',
             fontWeight: 700,
-            color: v.color || '#111827',
+            color: v.color || '#0f172a',
             textAlign: v.textAlign || 'left',
+            lineHeight: v.lineHeight || '120%',
           }}
           dangerouslySetInnerHTML={{ __html: sanitizePreviewHtml(v.text || 'Heading') }}
         />
@@ -1463,22 +1671,27 @@ function BlockPreview({ block }: { block: UnlayerContent }) {
       return (
         <div
           style={{
-            fontSize: v.fontSize || '14px',
-            color: v.color || '#374151',
+            fontSize: v.fontSize || '15px',
+            color: v.color || '#475569',
             textAlign: v.textAlign || 'left',
-            lineHeight: v.lineHeight || '150%',
+            lineHeight: v.lineHeight || '160%',
           }}
           dangerouslySetInnerHTML={{ __html: sanitizePreviewHtml(v.text || '') }}
         />
       );
     case 'image':
+    case 'gif':
       return (
         <div style={{ textAlign: v.textAlign || 'center' }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={v.src?.url || 'https://placehold.co/600x220'}
+            src={v.src?.url || 'https://placehold.co/600x240'}
             alt={v.altText || ''}
-            style={{ maxWidth: '100%', display: 'inline-block' }}
+            style={{
+              maxWidth: '100%',
+              display: 'inline-block',
+              borderRadius: v.borderRadius || '8px',
+            }}
           />
         </div>
       );
@@ -1488,10 +1701,10 @@ function BlockPreview({ block }: { block: UnlayerContent }) {
           <span
             style={{
               display: 'inline-block',
-              backgroundColor: v.buttonColors?.backgroundColor || '#2563eb',
+              backgroundColor: v.buttonColors?.backgroundColor || '#0d9488',
               color: v.buttonColors?.color || '#ffffff',
               padding: v.padding || '12px 24px',
-              borderRadius: v.borderRadius || '6px',
+              borderRadius: v.borderRadius || '8px',
               fontSize: v.fontSize || '14px',
               fontWeight: 600,
             }}
@@ -1500,12 +1713,88 @@ function BlockPreview({ block }: { block: UnlayerContent }) {
           </span>
         </div>
       );
+    case 'table': {
+      const rows = (v.tableRows as string[][]) || [];
+      return (
+        <table className="w-full border-collapse text-left text-xs">
+          <tbody>
+            {rows.map((r, rI) => (
+              <tr key={rI} style={{ backgroundColor: rI === 0 ? String(v.headerBg || '#f1f5f9') : '#ffffff' }}>
+                {r.map((cell, cI) => (
+                  <td
+                    key={cI}
+                    className="border border-slate-200 px-2.5 py-2"
+                    style={{ fontWeight: rI === 0 ? 600 : 400 }}
+                  >
+                    {cell}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      );
+    }
+    case 'card':
+      return (
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+          {v.src?.url && (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img src={v.src.url} alt={String(v.cardTitle || '')} className="w-full object-cover" />
+          )}
+          <div className="p-3">
+            <div className="text-sm font-bold text-slate-900">{String(v.cardTitle || 'Card')}</div>
+            {v.cardPrice ? (
+              <div className="mt-0.5 text-sm font-semibold text-[#0D9488]">{String(v.cardPrice)}</div>
+            ) : null}
+            <p className="mt-1 text-xs text-slate-600">{String(v.cardBody || '')}</p>
+            <span className="mt-2.5 inline-block rounded-md border border-[#0D9488] px-3 py-1 text-xs font-semibold text-[#0D9488]">
+              {String(v.buttonText || 'Shop now')}
+            </span>
+          </div>
+        </div>
+      );
+    case 'list': {
+      const items = (v.listItems as string[]) || [];
+      return (
+        <ul className="list-disc pl-5 text-sm text-slate-700 space-y-1">
+          {items.map((item, idx) => (
+            <li key={idx}>{item}</li>
+          ))}
+        </ul>
+      );
+    }
+    case 'header':
+      return (
+        <div
+          style={{
+            textAlign: v.textAlign || 'center',
+            color: v.color || '#0f766e',
+            fontWeight: 700,
+            fontSize: '13px',
+            letterSpacing: '0.08em',
+          }}
+        >
+          {String(v.brandName || 'YOUR BRAND')}
+        </div>
+      );
+    case 'footer':
+      return (
+        <div
+          style={{
+            textAlign: v.textAlign || 'center',
+            color: v.color || '#64748b',
+            fontSize: '12px',
+          }}
+          dangerouslySetInnerHTML={{ __html: sanitizePreviewHtml(v.text || '') }}
+        />
+      );
     case 'divider':
       return (
         <hr
           style={{
             border: 'none',
-            borderTop: `${v.borderTopWidth || '1px'} ${v.borderTopStyle || 'solid'} ${v.borderTopColor || '#e5e7eb'}`,
+            borderTop: `${v.borderTopWidth || '1px'} ${v.borderTopStyle || 'solid'} ${v.borderTopColor || '#e2e8f0'}`,
             width: v.width || '100%',
           }}
         />
@@ -1523,7 +1812,7 @@ function BlockPreview({ block }: { block: UnlayerContent }) {
       return <div dangerouslySetInnerHTML={{ __html: sanitizePreviewHtml(v.html || '') }} />;
     default:
       return (
-        <div className="rounded border border-dashed border-slate-300 bg-slate-50 p-3 text-center text-xs text-slate-600">
+        <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-3 text-center text-xs text-slate-600">
           {block.type} block
         </div>
       );
