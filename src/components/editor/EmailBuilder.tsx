@@ -120,7 +120,12 @@ const DEFAULT_MERGE_TAGS: Record<string, MergeTagDefinition> = {
 };
 
 function sanitizePreviewHtml(dirty: string): string {
-  if (typeof window === 'undefined') return '';
+  if (typeof window === 'undefined') {
+    return dirty
+      .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+      .replace(/<iframe[\s\S]*?>[\s\S]*?<\/iframe>/gi, '')
+      .replace(/\son\w+\s*=\s*(['"]).*?\1/gi, '');
+  }
   return DOMPurify.sanitize(dirty, {
     USE_PROFILES: { html: true },
     FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form'],
@@ -168,11 +173,13 @@ function DraggableBlockTile({
 function DroppableColumn({
   id,
   widthPct,
+  isDraggingAny,
   children,
   onClick,
 }: {
   id: string;
   widthPct: string;
+  isDraggingAny: boolean;
   children: React.ReactNode;
   onClick: (e: React.MouseEvent) => void;
 }) {
@@ -182,10 +189,25 @@ function DroppableColumn({
       ref={setNodeRef}
       onClick={onClick}
       style={{ width: widthPct }}
-      className={`min-h-[48px] transition ${
-        isOver ? 'bg-teal-50/70 outline-2 outline-dashed outline-[#0D9488]' : ''
+      className={`relative min-h-[52px] transition ${
+        isOver
+          ? 'bg-teal-50/90 outline-2 outline-dashed outline-[#0D9488]'
+          : isDraggingAny
+            ? 'bg-slate-50/60 outline-1 outline-dashed outline-teal-400/70'
+            : ''
       }`}
     >
+      {isDraggingAny && (
+        <div
+          className={`pointer-events-none mx-1 mb-1 rounded border border-dashed py-1 text-center text-[10px] font-semibold ${
+            isOver
+              ? 'border-[#0D9488] bg-teal-100/80 text-[#0F766E]'
+              : 'border-teal-300 bg-teal-50/50 text-teal-600'
+          }`}
+        >
+          {isOver ? 'Release to drop here' : 'Drop block here'}
+        </div>
+      )}
       {children}
     </div>
   );
@@ -468,15 +490,21 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
     return design.body.rows[selected.rowIdx] || null;
   }, [design, selected]);
 
+  const updateBlockAt = useCallback(
+    (rIdx: number, cIdx: number, bIdx: number, patch: Record<string, unknown>) => {
+      commitDesign((d) => {
+        const blk = d.body.rows[rIdx]?.columns[cIdx]?.contents[bIdx];
+        if (!blk) return d;
+        blk.values = { ...blk.values, ...patch };
+        return d;
+      });
+    },
+    [commitDesign]
+  );
+
   const updateSelectedBlock = (patch: Record<string, unknown>) => {
     if (!selected || selected.colIdx === undefined || selected.contentIdx === undefined) return;
-    const { rowIdx, colIdx, contentIdx } = selected;
-    commitDesign((d) => {
-      const blk = d.body.rows[rowIdx]?.columns[colIdx]?.contents[contentIdx];
-      if (!blk) return d;
-      blk.values = { ...blk.values, ...patch };
-      return d;
-    });
+    updateBlockAt(selected.rowIdx, selected.colIdx, selected.contentIdx, patch);
   };
 
   const handleUploadImage = async (file: File) => {
@@ -948,6 +976,7 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
                             key={col.id || cIdx}
                             id={`col:${rIdx}:${cIdx}`}
                             widthPct={pct}
+                            isDraggingAny={Boolean(activeDragType)}
                             onClick={(e) => {
                               e.stopPropagation();
                               setSelected({ rowIdx: rIdx, colIdx: cIdx });
@@ -1023,7 +1052,12 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
                                     </div>
                                   )}
 
-                                  <BlockPreview block={blk} />
+                                  <BlockPreview
+                                    block={blk}
+                                    onInlineChange={(patch) =>
+                                      updateBlockAt(rIdx, cIdx, bIdx, patch)
+                                    }
+                                  />
                                 </div>
                               );
                             })}
@@ -1132,43 +1166,92 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
                   )}
 
                   {selectedBlock.type === 'table' && (
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <label className="text-xs font-medium text-slate-700">Table Cells</label>
-                        <button
-                          onClick={() => {
-                            const rows = structuredClone(
-                              (selectedBlock.values.tableRows as string[][]) || [
-                                ['Col 1', 'Col 2'],
-                              ]
-                            );
-                            const colCount = rows[0]?.length || 2;
-                            rows.push(Array(colCount).fill('Value'));
-                            updateSelectedBlock({ tableRows: rows });
-                          }}
-                          className="rounded bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-[#0F766E]"
-                        >
-                          + Row
-                        </button>
-                      </div>
-                      {((selectedBlock.values.tableRows as string[][]) || []).map((row, rI) => (
-                        <div key={rI} className="flex gap-1">
-                          {row.map((cell, cI) => (
-                            <input
-                              key={cI}
-                              value={cell}
-                              onChange={(e) => {
-                                const rows = structuredClone(
-                                  selectedBlock.values.tableRows as string[][]
-                                );
-                                rows[rI][cI] = e.target.value;
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <label className="text-xs font-medium text-slate-700">Table Structure</label>
+                        <div className="flex flex-wrap gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const rows = structuredClone(
+                                (selectedBlock.values.tableRows as string[][]) || [['Col 1', 'Col 2']]
+                              );
+                              rows.push(Array(rows[0]?.length || 2).fill('Value'));
+                              updateSelectedBlock({ tableRows: rows });
+                            }}
+                            className="rounded bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-[#0F766E] hover:bg-teal-100"
+                          >
+                            + Row
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const rows = structuredClone(
+                                (selectedBlock.values.tableRows as string[][]) || []
+                              );
+                              if (rows.length > 1) {
+                                rows.pop();
                                 updateSelectedBlock({ tableRows: rows });
-                              }}
-                              className="w-full rounded border border-slate-200 px-1.5 py-1 text-[11px]"
-                            />
-                          ))}
+                              }
+                            }}
+                            className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-200"
+                          >
+                            - Row
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const rows = structuredClone(
+                                (selectedBlock.values.tableRows as string[][]) || [['Col 1']]
+                              );
+                              const next = rows.map((r, i) => [
+                                ...r,
+                                i === 0 ? `Col ${r.length + 1}` : 'Value',
+                              ]);
+                              updateSelectedBlock({ tableRows: next });
+                            }}
+                            className="rounded bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-[#0F766E] hover:bg-teal-100"
+                          >
+                            + Col
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const rows = structuredClone(
+                                (selectedBlock.values.tableRows as string[][]) || []
+                              );
+                              if ((rows[0]?.length || 0) > 1) {
+                                updateSelectedBlock({ tableRows: rows.map((r) => r.slice(0, -1)) });
+                              }
+                            }}
+                            className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-200"
+                          >
+                            - Col
+                          </button>
                         </div>
-                      ))}
+                      </div>
+                      <div className="space-y-1.5 overflow-x-auto">
+                        {((selectedBlock.values.tableRows as string[][]) || []).map((row, rI) => (
+                          <div key={rI} className="flex gap-1">
+                            {row.map((cell, cI) => (
+                              <input
+                                key={cI}
+                                value={cell}
+                                onChange={(e) => {
+                                  const rows = structuredClone(
+                                    selectedBlock.values.tableRows as string[][]
+                                  );
+                                  rows[rI][cI] = e.target.value;
+                                  updateSelectedBlock({ tableRows: rows });
+                                }}
+                                className={`min-w-[60px] flex-1 rounded border border-slate-200 px-1.5 py-1 text-[11px] ${
+                                  rI === 0 ? 'bg-slate-50 font-semibold' : ''
+                                }`}
+                              />
+                            ))}
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
 
@@ -1651,12 +1734,48 @@ export default function EmailBuilder({ embedMode = false, initialDesign }: Email
   );
 }
 
-function BlockPreview({ block }: { block: UnlayerContent }) {
+function InlineEditable({
+  html,
+  style,
+  className,
+  onCommit,
+}: {
+  html: string;
+  style?: React.CSSProperties;
+  className?: string;
+  onCommit: (nextHtml: string) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  return (
+    <div
+      ref={ref}
+      contentEditable
+      suppressContentEditableWarning
+      onClick={(e) => e.stopPropagation()}
+      onBlur={(e) => {
+        const next = e.currentTarget.innerHTML;
+        if (next !== html) onCommit(next);
+      }}
+      style={style}
+      className={`outline-none focus:rounded focus:ring-1 focus:ring-[#0D9488]/60 ${className || ''}`}
+      dangerouslySetInnerHTML={{ __html: sanitizePreviewHtml(html) }}
+    />
+  );
+}
+
+function BlockPreview({
+  block,
+  onInlineChange,
+}: {
+  block: UnlayerContent;
+  onInlineChange: (patch: Record<string, unknown>) => void;
+}) {
   const v = block.values || {};
   switch (block.type) {
     case 'heading':
       return (
-        <div
+        <InlineEditable
+          html={v.text || 'Heading'}
           style={{
             fontSize: v.fontSize || '24px',
             fontWeight: 700,
@@ -1664,19 +1783,20 @@ function BlockPreview({ block }: { block: UnlayerContent }) {
             textAlign: v.textAlign || 'left',
             lineHeight: v.lineHeight || '120%',
           }}
-          dangerouslySetInnerHTML={{ __html: sanitizePreviewHtml(v.text || 'Heading') }}
+          onCommit={(text) => onInlineChange({ text })}
         />
       );
     case 'text':
       return (
-        <div
+        <InlineEditable
+          html={v.text || 'Write text here...'}
           style={{
             fontSize: v.fontSize || '15px',
             color: v.color || '#475569',
             textAlign: v.textAlign || 'left',
             lineHeight: v.lineHeight || '160%',
           }}
-          dangerouslySetInnerHTML={{ __html: sanitizePreviewHtml(v.text || '') }}
+          onCommit={(text) => onInlineChange({ text })}
         />
       );
     case 'image':
@@ -1699,6 +1819,13 @@ function BlockPreview({ block }: { block: UnlayerContent }) {
       return (
         <div style={{ textAlign: v.textAlign || 'center' }}>
           <span
+            contentEditable
+            suppressContentEditableWarning
+            onClick={(e) => e.stopPropagation()}
+            onBlur={(e) => {
+              const next = e.currentTarget.textContent || 'Button';
+              if (next !== v.text) onInlineChange({ text: next });
+            }}
             style={{
               display: 'inline-block',
               backgroundColor: v.buttonColors?.backgroundColor || '#0d9488',
@@ -1707,6 +1834,7 @@ function BlockPreview({ block }: { block: UnlayerContent }) {
               borderRadius: v.borderRadius || '8px',
               fontSize: v.fontSize || '14px',
               fontWeight: 600,
+              outline: 'none',
             }}
           >
             {v.text || 'Button'}
@@ -1723,7 +1851,18 @@ function BlockPreview({ block }: { block: UnlayerContent }) {
                 {r.map((cell, cI) => (
                   <td
                     key={cI}
-                    className="border border-slate-200 px-2.5 py-2"
+                    contentEditable
+                    suppressContentEditableWarning
+                    onClick={(e) => e.stopPropagation()}
+                    onBlur={(e) => {
+                      const nextVal = e.currentTarget.textContent || '';
+                      if (nextVal !== cell) {
+                        const nextRows = structuredClone(rows);
+                        nextRows[rI][cI] = nextVal;
+                        onInlineChange({ tableRows: nextRows });
+                      }
+                    }}
+                    className="border border-slate-200 px-2.5 py-2 outline-none focus:bg-teal-50/40"
                     style={{ fontWeight: rI === 0 ? 600 : 400 }}
                   >
                     {cell}
@@ -1743,11 +1882,35 @@ function BlockPreview({ block }: { block: UnlayerContent }) {
             <img src={v.src.url} alt={String(v.cardTitle || '')} className="w-full object-cover" />
           )}
           <div className="p-3">
-            <div className="text-sm font-bold text-slate-900">{String(v.cardTitle || 'Card')}</div>
+            <div
+              contentEditable
+              suppressContentEditableWarning
+              onClick={(e) => e.stopPropagation()}
+              onBlur={(e) => onInlineChange({ cardTitle: e.currentTarget.textContent || '' })}
+              className="text-sm font-bold text-slate-900 outline-none"
+            >
+              {String(v.cardTitle || 'Card')}
+            </div>
             {v.cardPrice ? (
-              <div className="mt-0.5 text-sm font-semibold text-[#0D9488]">{String(v.cardPrice)}</div>
+              <div
+                contentEditable
+                suppressContentEditableWarning
+                onClick={(e) => e.stopPropagation()}
+                onBlur={(e) => onInlineChange({ cardPrice: e.currentTarget.textContent || '' })}
+                className="mt-0.5 text-sm font-semibold text-[#0D9488] outline-none"
+              >
+                {String(v.cardPrice)}
+              </div>
             ) : null}
-            <p className="mt-1 text-xs text-slate-600">{String(v.cardBody || '')}</p>
+            <p
+              contentEditable
+              suppressContentEditableWarning
+              onClick={(e) => e.stopPropagation()}
+              onBlur={(e) => onInlineChange({ cardBody: e.currentTarget.textContent || '' })}
+              className="mt-1 text-xs text-slate-600 outline-none"
+            >
+              {String(v.cardBody || '')}
+            </p>
             <span className="mt-2.5 inline-block rounded-md border border-[#0D9488] px-3 py-1 text-xs font-semibold text-[#0D9488]">
               {String(v.buttonText || 'Shop now')}
             </span>
@@ -1759,7 +1922,20 @@ function BlockPreview({ block }: { block: UnlayerContent }) {
       return (
         <ul className="list-disc pl-5 text-sm text-slate-700 space-y-1">
           {items.map((item, idx) => (
-            <li key={idx}>{item}</li>
+            <li
+              key={idx}
+              contentEditable
+              suppressContentEditableWarning
+              onClick={(e) => e.stopPropagation()}
+              onBlur={(e) => {
+                const next = [...items];
+                next[idx] = e.currentTarget.textContent || '';
+                onInlineChange({ listItems: next });
+              }}
+              className="outline-none"
+            >
+              {item}
+            </li>
           ))}
         </ul>
       );
@@ -1767,12 +1943,17 @@ function BlockPreview({ block }: { block: UnlayerContent }) {
     case 'header':
       return (
         <div
+          contentEditable
+          suppressContentEditableWarning
+          onClick={(e) => e.stopPropagation()}
+          onBlur={(e) => onInlineChange({ brandName: e.currentTarget.textContent || '' })}
           style={{
             textAlign: v.textAlign || 'center',
             color: v.color || '#0f766e',
             fontWeight: 700,
             fontSize: '13px',
             letterSpacing: '0.08em',
+            outline: 'none',
           }}
         >
           {String(v.brandName || 'YOUR BRAND')}
@@ -1780,13 +1961,14 @@ function BlockPreview({ block }: { block: UnlayerContent }) {
       );
     case 'footer':
       return (
-        <div
+        <InlineEditable
+          html={v.text || ''}
           style={{
             textAlign: v.textAlign || 'center',
             color: v.color || '#64748b',
             fontSize: '12px',
           }}
-          dangerouslySetInnerHTML={{ __html: sanitizePreviewHtml(v.text || '') }}
+          onCommit={(text) => onInlineChange({ text })}
         />
       );
     case 'divider':
